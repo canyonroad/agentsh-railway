@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { serve } from '@hono/node-server';
 import { getHtmlTemplate } from './html.js';
-import { executeCommand } from './exec.js';
+import { executeCommand, executeRaw } from './exec.js';
 import {
   handleDemoAllowed,
   handleDemoBlocked,
@@ -123,6 +123,14 @@ app.get('/demo/network', async (c) => c.json(await handleDemoNetwork()));
 
 // 404
 app.notFound((c) => c.json({ error: 'Not found' }, 404));
+
+// Debug endpoint - raw agentsh exec output
+app.get('/debug', async (c) => {
+  const cmd = c.req.query('cmd') || 'whoami';
+  const raw = await executeRaw(`agentsh exec --root=/workspace demo -- /bin/bash -c ${JSON.stringify(cmd)} 2>&1`);
+  const direct = await executeRaw(`agentsh exec --root=/workspace demo -- ${cmd} 2>&1`);
+  return c.json({ bash_wrapped: raw, direct });
+});
 
 // Start server
 const port = parseInt(process.env.PORT || '3000', 10);
