@@ -77,9 +77,9 @@ COPY policies/default.yaml /etc/agentsh/policies/default.yaml
 # Set ownership
 RUN chown -R root:root /var/lib/agentsh /var/log/agentsh /etc/agentsh
 
-# Install agentsh shell shim to intercept bash commands
+# Environment for shell shim (installed at runtime after server starts)
 ENV AGENTSH_SHIM_FORCE=1
-RUN agentsh shim install-shell --bash
+ENV AGENTSH_SERVER=http://127.0.0.1:18080
 
 # Copy built Node.js app
 WORKDIR /app
