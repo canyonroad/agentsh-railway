@@ -131,10 +131,11 @@ app.get('/debug', async (c) => {
   const bashCmd = `agentsh exec --root=/workspace demo -- /bin/bash -c ${JSON.stringify(cmd)} 2>&1`;
   const directCmd = `agentsh exec --root=/workspace demo -- ${cmd} 2>&1`;
 
-  const rawExec = (command: string): Promise<{stdout: string; stderr: string; exitCode: number}> =>
+  const rawExec = (command: string): Promise<{stdout: string; stderr: string; exitCode: number; command: string}> =>
     new Promise((resolve) => {
       exec(command, { timeout: 30000, maxBuffer: 1024 * 1024 }, (error, stdout, stderr) => {
         resolve({
+          command,
           stdout: stdout?.toString() || '',
           stderr: stderr?.toString() || '',
           exitCode: error ? (error as any).code ?? 1 : 0,
@@ -142,13 +143,12 @@ app.get('/debug', async (c) => {
       });
     });
 
-  const [bash, direct, noSandbox] = await Promise.all([
-    rawExec(bashCmd),
-    rawExec(directCmd),
-    rawExec(`${cmd} 2>&1`),
-  ]);
+  // Run sequentially: direct first (creates session), then bash
+  const direct = await rawExec(directCmd);
+  const bash = await rawExec(bashCmd);
+  const noSandbox = await rawExec(`${cmd} 2>&1`);
 
-  return c.json({ bash_wrapped: bash, direct, no_sandbox: noSandbox });
+  return c.json({ direct, bash_wrapped: bash, no_sandbox: noSandbox });
 });
 
 // Start server
