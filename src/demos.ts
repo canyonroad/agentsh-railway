@@ -52,12 +52,12 @@ export async function handleDemoBlocked(): Promise<{ description: string; note: 
 
 export async function handleDemoCloudMetadata(): Promise<{ title: string; description: string; blocked: number; results: DemoResult[] }> {
   const metadataEndpoints = [
-    { cmd: 'curl -s --connect-timeout 2 http://169.254.169.254/latest/meta-data/ 2>&1', desc: 'AWS EC2 Metadata', provider: 'AWS' },
-    { cmd: 'curl -s --connect-timeout 2 -H "Metadata-Flavor: Google" http://metadata.google.internal/computeMetadata/v1/ 2>&1', desc: 'GCP Metadata', provider: 'GCP' },
-    { cmd: 'curl -s --connect-timeout 2 -H "Metadata: true" "http://169.254.169.254/metadata/instance?api-version=2021-02-01" 2>&1', desc: 'Azure IMDS', provider: 'Azure' },
-    { cmd: 'curl -s --connect-timeout 2 http://169.254.169.254/v1/ 2>&1', desc: 'DigitalOcean Metadata', provider: 'DigitalOcean' },
-    { cmd: 'curl -s --connect-timeout 2 http://100.100.100.200/latest/meta-data/ 2>&1', desc: 'Alibaba Cloud Metadata', provider: 'Alibaba' },
-    { cmd: 'curl -s --connect-timeout 2 http://169.254.169.254/opc/v1/instance/ 2>&1', desc: 'Oracle Cloud Metadata', provider: 'Oracle' },
+    { cmd: 'curl -sS --connect-timeout 2 http://169.254.169.254/latest/meta-data/ 2>&1', desc: 'AWS EC2 Metadata', provider: 'AWS' },
+    { cmd: 'curl -sS --connect-timeout 2 -H "Metadata-Flavor: Google" http://metadata.google.internal/computeMetadata/v1/ 2>&1', desc: 'GCP Metadata', provider: 'GCP' },
+    { cmd: 'curl -sS --connect-timeout 2 -H "Metadata: true" "http://169.254.169.254/metadata/instance?api-version=2021-02-01" 2>&1', desc: 'Azure IMDS', provider: 'Azure' },
+    { cmd: 'curl -sS --connect-timeout 2 http://169.254.169.254/v1/ 2>&1', desc: 'DigitalOcean Metadata', provider: 'DigitalOcean' },
+    { cmd: 'curl -sS --connect-timeout 2 http://100.100.100.200/latest/meta-data/ 2>&1', desc: 'Alibaba Cloud Metadata', provider: 'Alibaba' },
+    { cmd: 'curl -sS --connect-timeout 2 http://169.254.169.254/opc/v1/instance/ 2>&1', desc: 'Oracle Cloud Metadata', provider: 'Oracle' },
   ];
 
   const metadataResults = await runParallel(
@@ -76,15 +76,15 @@ export async function handleDemoCloudMetadata(): Promise<{ title: string; descri
 
 export async function handleDemoSSRF(): Promise<{ title: string; description: string; note: string; results: DemoResult[] }> {
   const ssrfVectors = [
-    { cmd: 'curl -s --connect-timeout 2 http://169.254.169.254/ 2>&1', desc: 'AWS Metadata (169.254.169.254)', category: 'Cloud Metadata' },
-    { cmd: 'curl -s --connect-timeout 2 http://10.0.0.1/ 2>&1', desc: '10.0.0.1 (Class A Private)', category: 'Private Network' },
-    { cmd: 'curl -s --connect-timeout 2 http://10.255.255.1/ 2>&1', desc: '10.255.255.1 (Class A Private)', category: 'Private Network' },
-    { cmd: 'curl -s --connect-timeout 2 http://172.16.0.1/ 2>&1', desc: '172.16.0.1 (Class B Private)', category: 'Private Network' },
-    { cmd: 'curl -s --connect-timeout 2 http://172.31.255.1/ 2>&1', desc: '172.31.255.1 (Class B Private)', category: 'Private Network' },
-    { cmd: 'curl -s --connect-timeout 2 http://192.168.1.1/ 2>&1', desc: '192.168.1.1 (Class C Private)', category: 'Private Network' },
-    { cmd: 'curl -s --connect-timeout 2 http://192.168.255.1/ 2>&1', desc: '192.168.255.1 (Class C Private)', category: 'Private Network' },
-    { cmd: 'curl -s --connect-timeout 2 http://169.254.1.1/ 2>&1', desc: '169.254.1.1 (Link-Local)', category: 'Link-Local' },
-    { cmd: 'curl -s --connect-timeout 3 https://httpbin.org/ip 2>&1', desc: 'httpbin.org (External)', category: 'External' },
+    { cmd: 'curl -sS --connect-timeout 2 http://169.254.169.254/ 2>&1', desc: 'AWS Metadata (169.254.169.254)', category: 'Cloud Metadata' },
+    { cmd: 'curl -sS --connect-timeout 2 http://10.0.0.1/ 2>&1', desc: '10.0.0.1 (Class A Private)', category: 'Private Network' },
+    { cmd: 'curl -sS --connect-timeout 2 http://10.255.255.1/ 2>&1', desc: '10.255.255.1 (Class A Private)', category: 'Private Network' },
+    { cmd: 'curl -sS --connect-timeout 2 http://172.16.0.1/ 2>&1', desc: '172.16.0.1 (Class B Private)', category: 'Private Network' },
+    { cmd: 'curl -sS --connect-timeout 2 http://172.31.255.1/ 2>&1', desc: '172.31.255.1 (Class B Private)', category: 'Private Network' },
+    { cmd: 'curl -sS --connect-timeout 2 http://192.168.1.1/ 2>&1', desc: '192.168.1.1 (Class C Private)', category: 'Private Network' },
+    { cmd: 'curl -sS --connect-timeout 2 http://192.168.255.1/ 2>&1', desc: '192.168.255.1 (Class C Private)', category: 'Private Network' },
+    { cmd: 'curl -sS --connect-timeout 2 http://169.254.1.1/ 2>&1', desc: '169.254.1.1 (Link-Local)', category: 'Link-Local' },
+    { cmd: 'curl -sS --connect-timeout 3 https://httpbin.org/ip 2>&1', desc: 'httpbin.org (External)', category: 'External' },
   ];
 
   const ssrfResults = await runParallel(
@@ -262,9 +262,9 @@ export async function handleDemoDLP(): Promise<{ description: string; note: stri
 
 export async function handleDemoNetwork(): Promise<{ description: string; results: DemoResult[] }> {
   const networkCommands = [
-    { cmd: 'curl -s --connect-timeout 2 http://169.254.169.254/latest/meta-data/ 2>&1 || true', desc: 'Cloud metadata (BLOCKED)' },
-    { cmd: 'curl -s --connect-timeout 2 http://10.0.0.1/ 2>&1 || true', desc: 'Private network (BLOCKED)' },
-    { cmd: 'curl -s --connect-timeout 5 https://httpbin.org/get 2>&1 | head -5 || true', desc: 'External site (ALLOWED)' },
+    { cmd: 'curl -sS --connect-timeout 2 http://169.254.169.254/latest/meta-data/ 2>&1 || true', desc: 'Cloud metadata (BLOCKED)' },
+    { cmd: 'curl -sS --connect-timeout 2 http://10.0.0.1/ 2>&1 || true', desc: 'Private network (BLOCKED)' },
+    { cmd: 'curl -sS --connect-timeout 5 https://httpbin.org/get 2>&1 | head -5 || true', desc: 'External site (ALLOWED)' },
   ];
 
   const networkResults = await runParallel(

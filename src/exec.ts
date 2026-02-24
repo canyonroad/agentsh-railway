@@ -77,7 +77,12 @@ function executeCommandWithRetry(
         combinedOutput.includes('Permission denied') ||
         combinedOutput.includes('Operation not permitted') ||
         combinedOutput.includes('cannot open shared object file') ||
-        combinedOutput.includes('command failed');
+        combinedOutput.includes('command failed') ||
+        combinedOutput.includes('Connection refused') ||
+        combinedOutput.includes('Network is unreachable') ||
+        combinedOutput.includes('No route to host') ||
+        combinedOutput.includes('Connection timed out') ||
+        combinedOutput.includes('Could not resolve host');
 
       const cleanedStdout = stdoutStr
         .replace(/agentsh: auto-starting server[^\n]*\n?/g, '')
@@ -137,6 +142,11 @@ function extractBlockMessage(output: string): string {
   if (output.includes('Permission denied')) return 'Permission denied (kernel-level enforcement)';
   if (output.includes('Operation not permitted')) return 'Operation not permitted (kernel-level enforcement)';
   if (output.includes('cannot open shared object file')) return 'Blocked by Landlock (library access denied)';
+  if (output.includes('Connection refused')) return 'Network connection blocked';
+  if (output.includes('Network is unreachable')) return 'Network access blocked';
+  if (output.includes('No route to host')) return 'Network access blocked';
+  if (output.includes('Connection timed out')) return 'Network connection blocked';
+  if (output.includes('Could not resolve host')) return 'DNS resolution blocked';
   if (output.includes('command failed')) return 'Command blocked (kernel-level enforcement)';
 
   return 'Command blocked by policy';
