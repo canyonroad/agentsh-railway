@@ -1,8 +1,7 @@
 import { Hono } from 'hono';
 import { serve } from '@hono/node-server';
-import { exec } from 'node:child_process';
 import { getHtmlTemplate } from './html.js';
-import { executeCommand, executeRaw } from './exec.js';
+import { executeCommand } from './exec.js';
 import {
   handleDemoAllowed,
   handleDemoBlocked,
@@ -124,32 +123,6 @@ app.get('/demo/network', async (c) => c.json(await handleDemoNetwork()));
 
 // 404
 app.notFound((c) => c.json({ error: 'Not found' }, 404));
-
-// Debug endpoint - raw agentsh exec output (NO output cleaning)
-app.get('/debug', async (c) => {
-  const cmd = c.req.query('cmd') || 'whoami';
-  const bashCmd = `agentsh exec --root=/workspace demo -- /bin/bash -c ${JSON.stringify(cmd)} 2>&1`;
-  const directCmd = `agentsh exec --root=/workspace demo -- ${cmd} 2>&1`;
-
-  const rawExec = (command: string): Promise<{stdout: string; stderr: string; exitCode: number; command: string}> =>
-    new Promise((resolve) => {
-      exec(command, { timeout: 30000, maxBuffer: 1024 * 1024 }, (error, stdout, stderr) => {
-        resolve({
-          command,
-          stdout: stdout?.toString() || '',
-          stderr: stderr?.toString() || '',
-          exitCode: error ? (error as any).code ?? 1 : 0,
-        });
-      });
-    });
-
-  // Run sequentially: direct first (creates session), then bash
-  const direct = await rawExec(directCmd);
-  const bash = await rawExec(bashCmd);
-  const noSandbox = await rawExec(`${cmd} 2>&1`);
-
-  return c.json({ direct, bash_wrapped: bash, no_sandbox: noSandbox });
-});
 
 // Start server
 const port = parseInt(process.env.PORT || '3000', 10);

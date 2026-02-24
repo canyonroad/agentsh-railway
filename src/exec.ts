@@ -14,16 +14,42 @@ export interface DemoResult {
   result: ExecResult;
 }
 
+// Session initialization: ensure the "demo" session exists
+let sessionReady = false;
+let sessionInitPromise: Promise<void> | null = null;
+
+function ensureSession(): Promise<void> {
+  if (sessionReady) return Promise.resolve();
+  if (sessionInitPromise) return sessionInitPromise;
+
+  sessionInitPromise = new Promise<void>((resolve) => {
+    exec('agentsh exec --root=/workspace demo -- echo session-ready 2>&1', {
+      timeout: 30000,
+      maxBuffer: 1024 * 1024,
+    }, (error, stdout) => {
+      const output = stdout?.toString() || '';
+      if (output.includes('session-ready') || !error) {
+        sessionReady = true;
+      }
+      // Resolve regardless — subsequent calls will retry if needed
+      resolve();
+    });
+  });
+
+  return sessionInitPromise;
+}
+
 /**
  * Execute a command through agentsh exec with bash -c wrapping.
  * Use this for commands that need shell features (pipes, redirects, etc.)
  */
-export function executeCommand(
+export async function executeCommand(
   command: string,
   timeout = 30000,
   useAgentsh = true
 ): Promise<ExecResult> {
-  return executeCommandWithRetry(command, timeout, useAgentsh, false, 2);
+  if (useAgentsh) await ensureSession();
+  return executeCommandWithRetry(command, timeout, useAgentsh, false, 3);
 }
 
 /**
@@ -31,11 +57,12 @@ export function executeCommand(
  * Use this for commands that should be evaluated by agentsh command_rules directly
  * (e.g., "sudo id" will be checked as "sudo" not as "bash").
  */
-export function executeDirect(
+export async function executeDirect(
   command: string,
   timeout = 30000
 ): Promise<ExecResult> {
-  return executeCommandWithRetry(command, timeout, true, true, 2);
+  await ensureSession();
+  return executeCommandWithRetry(command, timeout, true, true, 3);
 }
 
 function executeCommandWithRetry(
@@ -50,8 +77,6 @@ function executeCommandWithRetry(
     if (!useAgentsh) {
       actualCommand = command;
     } else if (direct) {
-      // Pass command directly to agentsh exec (no bash wrapping)
-      // Split the command into program + args
       actualCommand = `agentsh exec --root=/workspace demo -- ${command}`;
     } else {
       actualCommand = `agentsh exec --root=/workspace demo -- /bin/bash -c ${JSON.stringify(command)}`;
@@ -62,11 +87,14 @@ function executeCommandWithRetry(
       const stderrStr = stderr?.toString() || '';
       const combinedOutput = stdoutStr + stderrStr;
 
-      // Retry on session-not-found errors
+      // Retry on session-not-found errors (re-create session)
       if (retriesLeft > 0 && combinedOutput.includes('session not found')) {
-        setTimeout(() => {
+        sessionReady = false;
+        sessionInitPromise = null;
+        setTimeout(async () => {
+          await ensureSession();
           resolve(executeCommandWithRetry(command, timeout, useAgentsh, direct, retriesLeft - 1));
-        }, 1000);
+        }, 500);
         return;
       }
 
@@ -89,6 +117,7 @@ function executeCommandWithRetry(
         .replace(/\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}:\d{2} INFO[^\n]*\n?/g, '')
         .replace(/landlock: restrictions applied[^\n]*\n?/g, '')
         .replace(/agentsh: command failed[^\n]*\n?/g, '')
+        .replace(/POST \/api\/v1\/sessions\/[^\n]*\n?/g, '')
         .trim();
 
       const cleanedStderr = stderrStr
