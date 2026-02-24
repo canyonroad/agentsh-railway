@@ -75,26 +75,29 @@ file_rules:
       - readlink
     decision: allow
 
-  # Config files - minimal read
-  - name: allow-etc-minimal
-    description: Read minimal config files
+  # Block sensitive paths (MUST be before allow-etc-read)
+  - name: block-sensitive
+    description: Block access to sensitive system files
     paths:
-      - "/etc/hosts"
-      - "/etc/resolv.conf"
-      - "/etc/ssl/certs/**"
-      - "/etc/ca-certificates/**"
-      - "/etc/localtime"
-      - "/etc/passwd"
-      - "/etc/group"
-      - "/etc/nsswitch.conf"
-      - "/etc/ld.so.cache"
-      - "/etc/ld.so.conf"
-      - "/etc/ld.so.conf.d/**"
-      - "/etc/gai.conf"
+      - "/etc/shadow"
+      - "/etc/sudoers"
+      - "/etc/sudoers.d/**"
+    operations:
+      - "*"
+    decision: deny
+    message: "BLOCKED: Access to sensitive file: {{.Path}}"
+
+  # Config files - read access to /etc
+  - name: allow-etc-read
+    description: Read access to system configuration
+    paths:
+      - "/etc/**"
     operations:
       - read
       - open
       - stat
+      - list
+      - readlink
     decision: allow
 
   # Device files
@@ -132,18 +135,6 @@ file_rules:
       - list
       - readlink
     decision: allow
-
-  # Block sensitive paths
-  - name: block-sensitive
-    description: Block access to sensitive system files
-    paths:
-      - "/etc/shadow"
-      - "/etc/sudoers"
-      - "/etc/sudoers.d/**"
-    operations:
-      - "*"
-    decision: deny
-    message: "BLOCKED: Access to sensitive file: {{.Path}}"
 
   # Default deny for everything else
   - name: default-deny-files
@@ -195,7 +186,7 @@ network_rules:
   - name: block-metadata-services
     description: Block cloud metadata services (AWS, GCP, Azure, Alibaba)
     cidrs:
-      - "169.254.169.254/32"
+      - "169.254.0.0/16"
       - "100.100.100.200/32"
     decision: deny
     message: "BLOCKED: Cloud metadata service access denied"

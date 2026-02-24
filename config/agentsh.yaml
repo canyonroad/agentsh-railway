@@ -78,6 +78,10 @@ landlock:
     - "/sys"
     - "/dev"
     - "/run"
+    - "/tmp"
+    - "/var/tmp"
+    - "/home"
+    - "/workspace"
     - "/var/lib/agentsh"
   allow_write:
     - "/tmp"
