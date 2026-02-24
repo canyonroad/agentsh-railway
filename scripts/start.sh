@@ -25,6 +25,11 @@ for i in $(seq 1 30); do
   sleep 1
 done
 
+# Pre-create the "demo" session so exec calls don't race on creation
+echo "Creating demo session..."
+agentsh exec --root=/workspace demo -- echo "Session initialized" 2>&1 || true
+echo "Demo session ready"
+
 # Start the Node.js web server (foreground - this is the main process)
 echo "Starting web server on port ${PORT:-3000}..."
 exec node /app/dist/index.js
