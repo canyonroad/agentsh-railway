@@ -12,34 +12,18 @@ description: |
 # =============================================================================
 
 file_rules:
-  # Workspace - full access
-  - name: allow-workspace
-    description: Allow full access to workspace
+  # Block sensitive paths
+  - name: block-sensitive
+    description: Block access to sensitive system files
     paths:
-      - "/workspace"
-      - "/workspace/**"
+      - "/etc/shadow"
+      - "/etc/sudoers"
+      - "/etc/sudoers.d"
+      - "/etc/sudoers.d/**"
     operations:
       - "*"
-    decision: allow
-
-  # Temp directories - full access
-  - name: allow-tmp
-    description: Full access to temp directories
-    paths:
-      - "/tmp/**"
-      - "/var/tmp/**"
-    operations:
-      - "*"
-    decision: allow
-
-  # Home directory - full access
-  - name: allow-home
-    description: Allow home directory access
-    paths:
-      - "/home/**"
-    operations:
-      - "*"
-    decision: allow
+    decision: deny
+    message: "BLOCKED: Access to sensitive file: {{.Path}}"
 
   # Block dangerous binaries
   - name: block-dangerous-binaries
@@ -58,94 +42,16 @@ file_rules:
     decision: deny
     message: "BLOCKED: Access to privilege escalation tool: {{.Path}}"
 
-  # System paths - read-only
-  - name: allow-system-read
-    description: Read access to system paths
+  # Allow everything else (Landlock handles write restrictions)
+  - name: allow-all
+    description: Allow all other file operations
     paths:
-      - "/usr/**"
-      - "/lib/**"
-      - "/lib64/**"
-      - "/bin/**"
-      - "/sbin/**"
-    operations:
-      - read
-      - open
-      - stat
-      - list
-      - readlink
-    decision: allow
-
-  # Block sensitive paths (MUST be before allow-etc-read)
-  - name: block-sensitive
-    description: Block access to sensitive system files
-    paths:
-      - "/etc/shadow"
-      - "/etc/sudoers"
-      - "/etc/sudoers.d/**"
+      - "/"
+      - "/*"
+      - "/**"
     operations:
       - "*"
-    decision: deny
-    message: "BLOCKED: Access to sensitive file: {{.Path}}"
-
-  # Config files - read access to /etc
-  - name: allow-etc-read
-    description: Read access to system configuration
-    paths:
-      - "/etc"
-      - "/etc/*"
-      - "/etc/**"
-    operations:
-      - read
-      - open
-      - stat
-      - list
-      - readlink
     decision: allow
-
-  # Device files
-  - name: allow-dev-read
-    description: Read access to device files
-    paths:
-      - "/dev/urandom"
-      - "/dev/random"
-      - "/dev/null"
-      - "/dev/zero"
-      - "/dev/full"
-      - "/dev/tty"
-      - "/dev/stdin"
-      - "/dev/stdout"
-      - "/dev/stderr"
-      - "/dev/fd/**"
-      - "/dev/pts/**"
-    operations:
-      - read
-      - open
-      - write
-      - stat
-    decision: allow
-
-  # Proc/sys - read access
-  - name: allow-proc-sys-read
-    description: Read access to proc and sys
-    paths:
-      - "/proc/**"
-      - "/sys/**"
-    operations:
-      - read
-      - open
-      - stat
-      - list
-      - readlink
-    decision: allow
-
-  # Default deny for everything else
-  - name: default-deny-files
-    description: Deny all other file operations
-    paths:
-      - "**"
-    operations:
-      - "*"
-    decision: deny
 
 # =============================================================================
 # NETWORK OPERATION RULES
