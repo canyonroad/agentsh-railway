@@ -25,17 +25,6 @@ for i in $(seq 1 30); do
   sleep 1
 done
 
-# Pre-create the agentsh session so concurrent requests don't race
-echo "Pre-creating agentsh demo session..."
-curl -sf -X POST http://127.0.0.1:18080/api/v1/sessions \
-  -H "Content-Type: application/json" \
-  -d '{"id":"demo","workspace":"/workspace"}' 2>&1 || echo "Session creation failed (may already exist)"
-
-# Warm up the session with a simple command
-echo "Warming up session..."
-agentsh exec --root=/workspace demo -- /bin/bash -c "echo ready" 2>&1 || echo "Warmup command failed"
-echo "Session ready"
-
 # Start the Node.js web server (foreground - this is the main process)
 echo "Starting web server on port ${PORT:-3000}..."
 exec node /app/dist/index.js

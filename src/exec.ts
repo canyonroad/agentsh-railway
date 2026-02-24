@@ -23,7 +23,7 @@ export function executeCommand(
   timeout = 30000,
   useAgentsh = true
 ): Promise<ExecResult> {
-  return executeCommandWithRetry(command, timeout, useAgentsh, false, 1);
+  return executeCommandWithRetry(command, timeout, useAgentsh, false, 2);
 }
 
 /**
@@ -35,7 +35,7 @@ export function executeDirect(
   command: string,
   timeout = 30000
 ): Promise<ExecResult> {
-  return executeCommandWithRetry(command, timeout, true, true, 1);
+  return executeCommandWithRetry(command, timeout, true, true, 2);
 }
 
 function executeCommandWithRetry(
