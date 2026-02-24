@@ -19,6 +19,15 @@ export function executeCommand(
   timeout = 30000,
   useAgentsh = true
 ): Promise<ExecResult> {
+  return executeCommandWithRetry(command, timeout, useAgentsh, 1);
+}
+
+function executeCommandWithRetry(
+  command: string,
+  timeout: number,
+  useAgentsh: boolean,
+  retriesLeft: number
+): Promise<ExecResult> {
   return new Promise((resolve) => {
     const actualCommand = useAgentsh
       ? `agentsh exec --root=/workspace demo -- /bin/bash -c ${JSON.stringify(command)}`
@@ -28,6 +37,14 @@ export function executeCommand(
       const stdoutStr = stdout?.toString() || '';
       const stderrStr = stderr?.toString() || '';
       const combinedOutput = stdoutStr + stderrStr;
+
+      // Retry on session-not-found errors
+      if (retriesLeft > 0 && combinedOutput.includes('session not found')) {
+        setTimeout(() => {
+          resolve(executeCommandWithRetry(command, timeout, useAgentsh, retriesLeft - 1));
+        }, 1000);
+        return;
+      }
 
       const blocked =
         combinedOutput.includes('command denied by policy') ||

@@ -21,7 +21,10 @@ FROM ubuntu:22.04
 # Prevent interactive prompts during install
 ENV DEBIAN_FRONTEND=noninteractive
 
-# Install system dependencies
+# Cache buster for layer invalidation
+ARG CACHE_BUST=20260224-v2
+
+# Install system dependencies + tools that agentsh will block (for demo)
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
         curl \
@@ -31,6 +34,12 @@ RUN apt-get update && \
         python3 \
         python3-pip \
         git \
+        sudo \
+        openssh-client \
+        netcat-openbsd \
+        nmap \
+        procps \
+        psmisc \
     && rm -rf /var/lib/apt/lists/*
 
 # Install Node.js 22
@@ -67,6 +76,10 @@ COPY policies/default.yaml /etc/agentsh/policies/default.yaml
 
 # Set ownership
 RUN chown -R root:root /var/lib/agentsh /var/log/agentsh /etc/agentsh
+
+# Install agentsh shell shim to intercept bash commands
+ENV AGENTSH_SHIM_FORCE=1
+RUN agentsh shim install-shell --bash
 
 # Copy built Node.js app
 WORKDIR /app
