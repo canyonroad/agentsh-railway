@@ -90,9 +90,6 @@ landlock:
     - "/workspace"
     - "/var/lib/agentsh"
   deny_paths:
-    - "/etc/shadow"
-    - "/etc/sudoers"
-    - "/etc/sudoers.d"
     - "/var/run/docker.sock"
     - "/run/docker.sock"
 
