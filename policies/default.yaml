@@ -91,6 +91,8 @@ file_rules:
   - name: allow-etc-read
     description: Read access to system configuration
     paths:
+      - "/etc"
+      - "/etc/*"
       - "/etc/**"
     operations:
       - read
