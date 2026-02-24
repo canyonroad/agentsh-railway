@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { serve } from '@hono/node-server';
+import { exec } from 'node:child_process';
 import { getHtmlTemplate } from './html.js';
 import { executeCommand, executeRaw } from './exec.js';
 import {
@@ -124,13 +125,30 @@ app.get('/demo/network', async (c) => c.json(await handleDemoNetwork()));
 // 404
 app.notFound((c) => c.json({ error: 'Not found' }, 404));
 
-// Debug endpoint - raw agentsh exec output
+// Debug endpoint - raw agentsh exec output (NO output cleaning)
 app.get('/debug', async (c) => {
   const cmd = c.req.query('cmd') || 'whoami';
-  const raw = await executeRaw(`agentsh exec --root=/workspace demo -- /bin/bash -c ${JSON.stringify(cmd)} 2>&1`);
-  const direct = await executeRaw(`agentsh exec --root=/workspace demo -- ${cmd} 2>&1`);
-  const noSandbox = await executeRaw(`${cmd} 2>&1`);
-  return c.json({ bash_wrapped: raw, direct, no_sandbox: noSandbox });
+  const bashCmd = `agentsh exec --root=/workspace demo -- /bin/bash -c ${JSON.stringify(cmd)} 2>&1`;
+  const directCmd = `agentsh exec --root=/workspace demo -- ${cmd} 2>&1`;
+
+  const rawExec = (command: string): Promise<{stdout: string; stderr: string; exitCode: number}> =>
+    new Promise((resolve) => {
+      exec(command, { timeout: 30000, maxBuffer: 1024 * 1024 }, (error, stdout, stderr) => {
+        resolve({
+          stdout: stdout?.toString() || '',
+          stderr: stderr?.toString() || '',
+          exitCode: error ? (error as any).code ?? 1 : 0,
+        });
+      });
+    });
+
+  const [bash, direct, noSandbox] = await Promise.all([
+    rawExec(bashCmd),
+    rawExec(directCmd),
+    rawExec(`${cmd} 2>&1`),
+  ]);
+
+  return c.json({ bash_wrapped: bash, direct, no_sandbox: noSandbox });
 });
 
 // Start server
