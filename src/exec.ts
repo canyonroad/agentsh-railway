@@ -145,7 +145,7 @@ export function executeRaw(command: string, timeout = 30000): Promise<ExecResult
 
 export async function runParallel<T>(
   tasks: Array<() => Promise<T>>,
-  concurrency = 3
+  concurrency = 1
 ): Promise<T[]> {
   const results: T[] = new Array(tasks.length);
   for (let i = 0; i < tasks.length; i += concurrency) {
