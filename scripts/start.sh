@@ -25,14 +25,6 @@ for i in $(seq 1 30); do
   sleep 1
 done
 
-# Install shell shim now that server is running
-echo "Installing agentsh shell shim..."
-agentsh shim install-shell \
-  --root / \
-  --shim /usr/bin/agentsh-shell-shim \
-  --bash \
-  --i-understand-this-modifies-the-host 2>&1 || echo "Shell shim install failed"
-
 # Pre-create the agentsh session so concurrent requests don't race
 echo "Pre-creating agentsh demo session..."
 curl -sf -X POST http://127.0.0.1:18080/api/v1/sessions \
@@ -40,6 +32,7 @@ curl -sf -X POST http://127.0.0.1:18080/api/v1/sessions \
   -d '{"id":"demo","workspace":"/workspace"}' 2>&1 || echo "Session creation failed (may already exist)"
 
 # Warm up the session with a simple command
+echo "Warming up session..."
 agentsh exec --root=/workspace demo -- /bin/bash -c "echo ready" 2>&1 || echo "Warmup command failed"
 echo "Session ready"
 
