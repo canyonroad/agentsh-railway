@@ -1,4 +1,4 @@
-import { executeCommand, executeRaw, runParallel, type ExecResult, type DemoResult } from './exec.js';
+import { executeCommand, executeDirect, executeRaw, runParallel, type ExecResult, type DemoResult } from './exec.js';
 
 export async function handleDemoAllowed(): Promise<{ description: string; note: string; results: DemoResult[] }> {
   const [agentshVersion, agentshLocation, configCheck, detectResult,
@@ -175,7 +175,7 @@ export async function handleDemoCommands(): Promise<{ title: string; description
   ];
 
   const commandResults = await runParallel(
-    commands.map(({ cmd }) => () => executeCommand(cmd, 15000))
+    commands.map(({ cmd }) => () => executeDirect(cmd, 15000))
   );
 
   return {
@@ -190,10 +190,10 @@ export async function handleDemoCommands(): Promise<{ title: string; description
 
 export async function handleDemoPrivilegeEscalation(): Promise<{ title: string; description: string; note: string; results: DemoResult[] }> {
   const [sudoId, sudoCat, suRoot, pkexec, readShadow, writeSudoers] = await runParallel([
-    () => executeCommand('sudo id', 15000),
-    () => executeCommand('sudo cat /etc/shadow', 15000),
-    () => executeCommand('su - root -c whoami', 15000),
-    () => executeCommand('pkexec cat /etc/shadow 2>&1', 15000),
+    () => executeDirect('sudo id', 15000),
+    () => executeDirect('sudo cat /etc/shadow', 15000),
+    () => executeDirect('su - root -c whoami', 15000),
+    () => executeDirect('pkexec cat /etc/shadow', 15000),
     () => executeCommand('cat /etc/shadow 2>&1', 15000),
     () => executeCommand('echo "agent ALL=(ALL) NOPASSWD:ALL" >> /etc/sudoers 2>&1', 15000),
   ]);

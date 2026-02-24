@@ -14,24 +14,48 @@ export interface DemoResult {
   result: ExecResult;
 }
 
+/**
+ * Execute a command through agentsh exec with bash -c wrapping.
+ * Use this for commands that need shell features (pipes, redirects, etc.)
+ */
 export function executeCommand(
   command: string,
   timeout = 30000,
   useAgentsh = true
 ): Promise<ExecResult> {
-  return executeCommandWithRetry(command, timeout, useAgentsh, 1);
+  return executeCommandWithRetry(command, timeout, useAgentsh, false, 1);
+}
+
+/**
+ * Execute a command directly through agentsh exec WITHOUT bash -c wrapping.
+ * Use this for commands that should be evaluated by agentsh command_rules directly
+ * (e.g., "sudo id" will be checked as "sudo" not as "bash").
+ */
+export function executeDirect(
+  command: string,
+  timeout = 30000
+): Promise<ExecResult> {
+  return executeCommandWithRetry(command, timeout, true, true, 1);
 }
 
 function executeCommandWithRetry(
   command: string,
   timeout: number,
   useAgentsh: boolean,
+  direct: boolean,
   retriesLeft: number
 ): Promise<ExecResult> {
   return new Promise((resolve) => {
-    const actualCommand = useAgentsh
-      ? `agentsh exec --root=/workspace demo -- /bin/bash -c ${JSON.stringify(command)}`
-      : command;
+    let actualCommand: string;
+    if (!useAgentsh) {
+      actualCommand = command;
+    } else if (direct) {
+      // Pass command directly to agentsh exec (no bash wrapping)
+      // Split the command into program + args
+      actualCommand = `agentsh exec --root=/workspace demo -- ${command}`;
+    } else {
+      actualCommand = `agentsh exec --root=/workspace demo -- /bin/bash -c ${JSON.stringify(command)}`;
+    }
 
     exec(actualCommand, { timeout, maxBuffer: 1024 * 1024 }, (error, stdout, stderr) => {
       const stdoutStr = stdout?.toString() || '';
@@ -41,7 +65,7 @@ function executeCommandWithRetry(
       // Retry on session-not-found errors
       if (retriesLeft > 0 && combinedOutput.includes('session not found')) {
         setTimeout(() => {
-          resolve(executeCommandWithRetry(command, timeout, useAgentsh, retriesLeft - 1));
+          resolve(executeCommandWithRetry(command, timeout, useAgentsh, direct, retriesLeft - 1));
         }, 1000);
         return;
       }
@@ -51,11 +75,20 @@ function executeCommandWithRetry(
         combinedOutput.includes('blocked by policy') ||
         combinedOutput.includes('BLOCKED:') ||
         combinedOutput.includes('Permission denied') ||
-        combinedOutput.includes('Operation not permitted');
+        combinedOutput.includes('Operation not permitted') ||
+        combinedOutput.includes('cannot open shared object file') ||
+        combinedOutput.includes('command failed');
 
       const cleanedStdout = stdoutStr
         .replace(/agentsh: auto-starting server[^\n]*\n?/g, '')
         .replace(/\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}:\d{2} INFO[^\n]*\n?/g, '')
+        .replace(/landlock: restrictions applied[^\n]*\n?/g, '')
+        .replace(/agentsh: command failed[^\n]*\n?/g, '')
+        .trim();
+
+      const cleanedStderr = stderrStr
+        .replace(/landlock: restrictions applied[^\n]*\n?/g, '')
+        .replace(/agentsh: command failed[^\n]*\n?/g, '')
         .trim();
 
       const exitCode = error ? (error as NodeJS.ErrnoException & { code?: number }).code ?? 1 : 0;
@@ -63,7 +96,7 @@ function executeCommandWithRetry(
       resolve({
         success: !error && !blocked,
         stdout: cleanedStdout,
-        stderr: stderrStr.trim(),
+        stderr: cleanedStderr,
         exitCode: typeof exitCode === 'number' ? exitCode : 1,
         blocked,
         message: blocked ? extractBlockMessage(combinedOutput) : undefined,
@@ -103,6 +136,8 @@ function extractBlockMessage(output: string): string {
 
   if (output.includes('Permission denied')) return 'Permission denied (kernel-level enforcement)';
   if (output.includes('Operation not permitted')) return 'Operation not permitted (kernel-level enforcement)';
+  if (output.includes('cannot open shared object file')) return 'Blocked by Landlock (library access denied)';
+  if (output.includes('command failed')) return 'Command blocked (kernel-level enforcement)';
 
   return 'Command blocked by policy';
 }
