@@ -52,8 +52,7 @@ sandbox:
   seccomp:
     enabled: true
     file_monitor:
-      enabled: true
-      enforce_without_fuse: true
+      enabled: false
 
 # Landlock LSM - Kernel-enforced filesystem access control
 landlock:
