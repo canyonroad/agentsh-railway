@@ -87,6 +87,11 @@ function executeCommandWithRetry(
       const stderrStr = stderr?.toString() || '';
       const combinedOutput = stdoutStr + stderrStr;
 
+      // Debug logging
+      if (useAgentsh) {
+        console.log(`[exec] cmd="${command.slice(0, 50)}" raw_stdout=${JSON.stringify(stdoutStr.slice(0, 200))} raw_stderr=${JSON.stringify(stderrStr.slice(0, 200))} error=${error ? `code=${(error as any).code} killed=${(error as any).killed} signal=${(error as any).signal}` : 'none'}`);
+      }
+
       // Retry on session-not-found errors (re-create session)
       if (retriesLeft > 0 && combinedOutput.includes('session not found')) {
         sessionReady = false;

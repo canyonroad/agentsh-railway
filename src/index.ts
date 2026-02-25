@@ -105,6 +105,7 @@ app.post('/execute', async (c) => {
   }
 
   const result = await executeCommand(body.command, body.timeout || 30000);
+  console.log(`[execute] cmd="${body.command}" success=${result.success} blocked=${result.blocked} exit=${result.exitCode} stdout=${JSON.stringify(result.stdout.slice(0, 100))} stderr=${JSON.stringify(result.stderr.slice(0, 100))}`);
   return c.json(result);
 });
 
