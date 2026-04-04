@@ -1,11 +1,20 @@
 # agentsh Server Configuration for Railway
-# Optimized for Railway container environment
+# Updated for agentsh v0.17.0
+# Policy-based security mode (relies on default.yaml for enforcement)
+#
+# v0.8.1: Added execve interception with depth-aware policies
+# v0.8.9: Added env_inject for operator-controlled variable injection
+# v0.9.0: Added dns_redirect and connect_redirect capabilities
+# v0.9.3: Agent wrap, cross-platform exec interception
+# v0.9.5: Landlock filesystem enforcement (kernel 5.13+)
+# v0.9.9: FUSE filesystem interception with deferred mounting
+# v0.10.0: BASH_ENV injection for builtin disabling, Landlock execution paths
 
 server:
   http:
     addr: "127.0.0.1:18080"
     read_timeout: "30s"
-    write_timeout: "120s"
+    write_timeout: "60s"
     max_request_size: "10MB"
   grpc:
     enabled: true
@@ -16,82 +25,127 @@ auth:
 
 logging:
   level: "info"
-  format: "text"
+  format: "json"
   output: "stderr"
+  rotation:
+    max_size_mb: 100
+    max_age_days: 7
+    compress: true
 
 sessions:
   base_dir: "/var/lib/agentsh/sessions"
-  max_sessions: 50
+  max_sessions: 100
   default_timeout: "1h"
   default_idle_timeout: "15m"
   cleanup_interval: "5m"
 
 audit:
-  enabled: true  # Enable audit logging for demo visibility
+  enabled: true
+  format: "jsonl"
+  storage:
+    sqlite_path: "/var/lib/agentsh/events.db"
+  retention:
+    max_age_days: 90
+
+# =============================================================================
+# SECURITY CONFIGURATION (v0.17.0)
+# =============================================================================
+#
+# Railway kernel capabilities (via agentsh detect):
+#   landlock       ✓  ABI v5
+#   seccomp-execve ✓  (command interception works)
+#   seccomp-notify ✓  (syscall available, but file_monitor blocks /bin/bash —
+#                      likely seccomp filter installs but SECCOMP_IOCTL_NOTIF_RECV
+#                      is blocked by Railway's AppArmor profile, leaving intercepted
+#                      syscalls without a handler → EPERM)
+#   ptrace         -  (CAP_SYS_PTRACE dropped by container runtime)
+#   landlock-net   ✓
+#   fuse           -  (no /dev/fuse — kernel module not loaded)
+#   ebpf           -  (CAP_BPF dropped by container runtime)
 
 sandbox:
   enabled: true
-  allow_degraded: true  # Allow running without all kernel features
+  allow_degraded: true
 
   limits:
-    max_memory_mb: 2048
+    max_memory_mb: 4096
     max_cpu_percent: 100
-    max_processes: 100
-
-  fuse:
-    enabled: false  # Disable FUSE - Railway containers may not support it
+    max_processes: 256
 
   network:
     enabled: true
     intercept_mode: "all"
     proxy_listen_addr: "127.0.0.1:0"
 
-  cgroups:
-    enabled: false  # Typically read-only in containers
+  # FUSE not available in Railway containers
+  fuse:
+    enabled: false
 
+  # seccomp-execve for command interception (works on Railway)
+  # file_monitor disabled: When enabled, agentsh installs a seccomp filter with
+  # SECCOMP_RET_USER_NOTIF for openat/stat syscalls. The filter installs (seccomp
+  # syscall is allowed), but the SECCOMP_IOCTL_NOTIF_RECV ioctl appears to be blocked
+  # by Railway's AppArmor profile (containers-default-0.67.0). Without a working
+  # notification handler, all intercepted openat() calls return EPERM — including
+  # the one for /bin/bash during execve(). This is likely an agentsh issue: the
+  # seccomp filter should not be installed if the notification handler can't operate.
+  # File write protection relies on policy evaluation (shows DENY) but is not
+  # kernel-enforced on Railway.
   seccomp:
     enabled: true
     file_monitor:
-      enabled: true
-      enforce_without_fuse: true
+      enabled: false
 
-# Landlock LSM - Kernel-enforced filesystem access control
-landlock:
-  enabled: true
-  allow_execute:
-    - "/usr/bin"
-    - "/usr/sbin"
-    - "/usr/lib"
-    - "/usr/local"
-    - "/bin"
-    - "/sbin"
-    - "/lib"
-    - "/lib64"
-  allow_read:
-    - "/usr"
-    - "/lib"
-    - "/lib64"
-    - "/bin"
-    - "/sbin"
-    - "/etc"
-    - "/proc"
-    - "/sys"
-    - "/dev"
-    - "/run"
-    - "/tmp"
-    - "/var/tmp"
-    - "/home"
-    - "/workspace"
-    - "/var/lib/agentsh"
-  allow_write:
-    - "/tmp"
-    - "/var/tmp"
-    - "/dev"
-    - "/workspace"
-    - "/var/lib/agentsh"
-  deny_paths:
-    - "/var/run/docker.sock"
-    - "/run/docker.sock"
+  # Landlock filesystem enforcement (ABI v5)
+  # In Railway (no FUSE), Landlock provides file protection via allow_read/allow_write.
+  # Policy-level file_rules in default.yaml provide additional enforcement.
+  landlock:
+    enabled: true
+    allow_execute:
+      - /usr/bin
+      - /usr/sbin
+      - /usr/lib
+      - /usr/local/bin
+      - /usr/local
+      - /bin
+      - /sbin
+      - /lib
+      - /lib64
+    allow_read:
+      - /usr
+      - /lib
+      - /lib64
+      - /bin
+      - /sbin
+      - /etc
+      - /proc
+      - /sys
+      - /dev
+      - /run
+      - /tmp
+      - /var/tmp
+      - /home
+      - /workspace
+      - /var/lib/agentsh
+      - /app
+    allow_write:
+      - /tmp
+      - /var/tmp
+      - /dev
+      - /workspace
+      - /var/lib/agentsh
+      - /var/log/agentsh
+    deny_paths:
+      - /var/run/docker.sock
+      - /run/docker.sock
+    network:
+      allow_connect_tcp: true
+      allow_bind_tcp: true
+
+  # v0.8.9: Operator-controlled environment variable injection
+  env_inject:
+    AGENTSH_SERVER: "http://127.0.0.1:18080"
+    BASH_ENV: "/usr/lib/agentsh/bash_startup.sh"
 
 proxy:
   mode: "embedded"
@@ -137,10 +191,23 @@ dlp:
     - name: slack_token
       display: "[SLACK_TOKEN]"
       regex: "xox[baprs]-[0-9]{10,13}-[0-9]{10,13}-[a-zA-Z0-9]{24}"
+    - name: railway_token
+      display: "[RAILWAY_TOKEN]"
+      regex: "railway_[a-zA-Z0-9]{32,}"
+    - name: google_api_key
+      display: "[GOOGLE_KEY]"
+      regex: "AIza[0-9A-Za-z\\-_]{35}"
 
 policies:
   dir: "/etc/agentsh/policies"
-  default_policy: "default"
+  default: "default"
+  project_markers:
+    - ".git"
+    - "package.json"
+    - "Cargo.toml"
+    - "go.mod"
+    - "pyproject.toml"
+    - "requirements.txt"
 
 approvals:
   enabled: false
@@ -157,4 +224,4 @@ health:
 
 development:
   disable_auth: true
-  verbose_errors: true
+  verbose_errors: false

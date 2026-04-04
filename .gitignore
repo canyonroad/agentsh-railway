@@ -1,4 +1,32 @@
+# Environment files with secrets
+.env
+.env.*
+
+# Node.js
 node_modules/
 dist/
 *.tgz
-.env
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.Python
+venv/
+.venv/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Claude Code
+.claude/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Plans
+docs/plans/

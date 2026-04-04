@@ -302,6 +302,7 @@ export function getHtmlTemplate(): string {
         <button class="btn btn-secondary" onclick="runDemo('network')">Network Blocking</button>
         <button class="btn btn-secondary" onclick="runDemo('commands')">Command Blocking</button>
         <button class="btn btn-secondary" onclick="runDemo('privilege-escalation')">Privilege Escalation</button>
+        <button class="btn btn-secondary" onclick="runDemo('multi-context')">Multi-Context Blocking</button>
         <button class="btn btn-secondary" onclick="runDemo('status')">agentsh Status</button>
       </div>
 
@@ -359,6 +360,11 @@ Try these examples:
         <span class="method">GET</span> <span class="path">/demo/privilege-escalation</span>
       </div>
       <p>Privilege escalation prevention (command-level + file-level blocking)</p>
+
+      <div class="endpoint">
+        <span class="method">GET</span> <span class="path">/demo/multi-context</span>
+      </div>
+      <p>Multi-context command blocking (env, xargs, find -exec, Python subprocess/os.system)</p>
 
       <div class="endpoint">
         <span class="method">GET</span> <span class="path">/demo/status</span>

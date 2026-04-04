@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { serve } from '@hono/node-server';
+import { readFileSync } from 'node:fs';
 import { getHtmlTemplate } from './html.js';
 import { executeCommand } from './exec.js';
 import {
@@ -11,6 +12,7 @@ import {
   handleDemoFilesystem,
   handleDemoCommands,
   handleDemoPrivilegeEscalation,
+  handleDemoMultiContext,
   handleDemoStatus,
   handleDemoDLP,
   handleDemoNetwork,
@@ -118,9 +120,21 @@ app.get('/demo/devtools', async (c) => c.json(await handleDemoDevTools()));
 app.get('/demo/filesystem', async (c) => c.json(await handleDemoFilesystem()));
 app.get('/demo/commands', async (c) => c.json(await handleDemoCommands()));
 app.get('/demo/privilege-escalation', async (c) => c.json(await handleDemoPrivilegeEscalation()));
+app.get('/demo/multi-context', async (c) => c.json(await handleDemoMultiContext()));
 app.get('/demo/status', async (c) => c.json(await handleDemoStatus()));
 app.get('/demo/dlp', async (c) => c.json(await handleDemoDLP()));
 app.get('/demo/network', async (c) => c.json(await handleDemoNetwork()));
+
+app.get('/debug/log', (c) => {
+  try {
+    const log = readFileSync('/var/log/agentsh/server.log', 'utf-8');
+    const lines = log.split('\n');
+    const tail = lines.slice(-100).join('\n');
+    return c.text(tail);
+  } catch (e) {
+    return c.text(`Error reading log: ${(e as Error).message}`, 500);
+  }
+});
 
 // 404
 app.notFound((c) => c.json({ error: 'Not found' }, 404));

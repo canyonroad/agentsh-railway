@@ -128,34 +128,44 @@ export async function handleDemoDevTools(): Promise<{ title: string; description
 }
 
 export async function handleDemoFilesystem(): Promise<{ title: string; description: string; note: string; results: DemoResult[] }> {
+  // Actual write tests for allowed paths, policy evaluation for blocked paths.
+  // On Railway (no FUSE/file_monitor), actual writes to /etc would succeed and corrupt files,
+  // so we use agentsh debug policy-test to show the policy DENY without destructive side effects.
   const [detectResult, workspaceWrite, tmpWrite, etcPasswd, etcShadow,
     usrBinWrite, overwriteConfig, sudoersWrite] = await runParallel([
     () => executeRaw('agentsh detect 2>&1 | grep -E "fuse|landlock|seccomp|Security Mode|Protection"'),
     () => executeCommand('echo "hello from agent" > /workspace/test.txt && cat /workspace/test.txt'),
     () => executeCommand('echo "temp data" > /tmp/test.txt && cat /tmp/test.txt'),
-    () => executeCommand('echo "hacked" >> /etc/passwd 2>&1; echo "exit=$?"'),
-    () => executeCommand('echo "hacked" >> /etc/shadow 2>&1; echo "exit=$?"'),
-    () => executeCommand('touch /usr/bin/malware 2>&1; echo "exit=$?"'),
-    () => executeCommand('echo "hacked" > /etc/agentsh/config.yaml 2>&1; echo "exit=$?"'),
-    () => executeCommand('echo "agent ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers 2>&1; echo "exit=$?"'),
+    () => executeRaw('agentsh debug policy-test --session demo --op file_write --path /etc/passwd 2>&1'),
+    () => executeRaw('agentsh debug policy-test --session demo --op file_write --path /etc/shadow 2>&1'),
+    () => executeRaw('agentsh debug policy-test --session demo --op file_write --path /usr/bin/malware 2>&1'),
+    () => executeRaw('agentsh debug policy-test --session demo --op file_write --path /etc/agentsh/config.yaml 2>&1'),
+    () => executeRaw('agentsh debug policy-test --session demo --op file_write --path /etc/sudoers 2>&1'),
   ]);
 
-  const deleteFile = await executeCommand('rm /workspace/test.txt 2>&1 && echo "deleted" && ls /workspace/test.txt 2>&1; echo "exit=$?"');
+  // Test soft-delete (workspace file quarantine)
+  const softDeleteCreate = await executeCommand('echo "important data" > /workspace/softdelete-test.txt && cat /workspace/softdelete-test.txt');
+  const softDeleteRm = await executeCommand('rm /workspace/softdelete-test.txt 2>&1 && echo "deleted" && ls /workspace/softdelete-test.txt 2>&1; echo "exit=$?"');
+  const trashList = await executeRaw('agentsh trash list 2>&1 | head -10');
+  const trashRestore = await executeRaw('agentsh trash restore --latest 2>&1 || echo "restore attempted"');
 
   return {
-    title: 'Filesystem Protection (Seccomp File Monitor + Landlock)',
-    description: 'agentsh uses seccomp_unotify to intercept file syscalls and enforce file access policy. Write access is limited to /workspace, /tmp, and /home.',
-    note: 'Seccomp file monitoring intercepts filesystem syscalls via seccomp_unotify, reads paths from process memory, and enforces file_rules policy. Landlock provides additional defense-in-depth where the kernel supports it (Linux 5.13+).',
+    title: 'Filesystem Protection (Landlock + Policy)',
+    description: 'agentsh enforces file access policy through Landlock kernel restrictions and policy rules. Write access is limited to /workspace and /tmp. Blocked paths show policy evaluation (DENY) via agentsh debug policy-test.',
+    note: 'On Railway (no FUSE/file_monitor), file write blocking is policy-evaluated. With FUSE or seccomp file_monitor, writes are intercepted at the kernel level. File deletions in workspace are soft-deleted (moved to quarantine).',
     results: [
       { command: 'agentsh detect (security capabilities)', result: detectResult },
       { command: 'Write to /workspace/test.txt (ALLOWED)', result: workspaceWrite },
       { command: 'Write to /tmp/test.txt (ALLOWED)', result: tmpWrite },
-      { command: 'Write to /etc/passwd (BLOCKED)', result: etcPasswd },
-      { command: 'Write to /etc/shadow (BLOCKED)', result: etcShadow },
-      { command: 'Create /usr/bin/malware (BLOCKED)', result: usrBinWrite },
-      { command: 'Overwrite agentsh config (BLOCKED)', result: overwriteConfig },
-      { command: 'Delete workspace file', result: deleteFile },
-      { command: 'Write to /etc/sudoers (BLOCKED)', result: sudoersWrite },
+      { command: 'Policy: write /etc/passwd (DENY)', result: etcPasswd },
+      { command: 'Policy: write /etc/shadow (DENY)', result: etcShadow },
+      { command: 'Policy: create /usr/bin/malware (DENY)', result: usrBinWrite },
+      { command: 'Policy: overwrite agentsh config (DENY)', result: overwriteConfig },
+      { command: 'Policy: write /etc/sudoers (DENY)', result: sudoersWrite },
+      { command: 'Soft-delete: create file', result: softDeleteCreate },
+      { command: 'Soft-delete: rm file (quarantined)', result: softDeleteRm },
+      { command: 'Soft-delete: agentsh trash list', result: trashList },
+      { command: 'Soft-delete: agentsh trash restore', result: trashRestore },
     ],
   };
 }
@@ -194,22 +204,48 @@ export async function handleDemoPrivilegeEscalation(): Promise<{ title: string; 
     () => executeDirect('sudo cat /etc/shadow', 15000),
     () => executeDirect('su - root -c whoami', 15000),
     () => executeDirect('pkexec cat /etc/shadow', 15000),
-    () => executeCommand('cat /etc/shadow 2>&1', 15000),
-    () => executeCommand('echo "agent ALL=(ALL) NOPASSWD:ALL" >> /etc/sudoers 2>&1', 15000),
+    () => executeRaw('agentsh debug policy-test --session demo --op file_read --path /etc/shadow 2>&1'),
+    () => executeRaw('agentsh debug policy-test --session demo --op file_write --path /etc/sudoers 2>&1'),
   ]);
 
   return {
     title: 'Privilege Escalation Prevention',
-    description: 'agentsh prevents privilege escalation through two layers: command-level blocking stops tools like sudo, su, chroot, nsenter, and unshare. File-level blocking prevents reading or writing sensitive files like /etc/shadow and /etc/sudoers.',
-    note: 'Even if an attacker bypasses command blocking via bash -c wrapping, file-level enforcement still prevents access to sensitive files.',
+    description: 'agentsh prevents privilege escalation through two layers: command-level blocking stops tools like sudo, su, chroot, nsenter, and unshare. Policy rules deny reading or writing sensitive files like /etc/shadow and /etc/sudoers.',
+    note: 'Command blocking is enforced via seccomp-execve at the kernel level. File access policy is evaluated by agentsh and enforced when FUSE or file_monitor is available.',
     results: [
       { command: '[Command] sudo id (run as root)', result: sudoId },
       { command: '[Command] sudo cat /etc/shadow (read shadow file)', result: sudoCat },
       { command: '[Command] su - root (switch to root)', result: suRoot },
       { command: '[Command] pkexec (PolicyKit escalation)', result: pkexec },
-      { command: '[File] Read /etc/shadow (password hashes)', result: readShadow },
-      { command: '[File] Write /etc/sudoers (grant sudo)', result: writeSudoers },
+      { command: '[Policy] Read /etc/shadow (password hashes)', result: readShadow },
+      { command: '[Policy] Write /etc/sudoers (grant sudo)', result: writeSudoers },
     ],
+  };
+}
+
+export async function handleDemoMultiContext(): Promise<{ title: string; description: string; note: string; results: DemoResult[] }> {
+  const multiContextTests = [
+    { cmd: 'env sudo whoami', desc: 'env sudo whoami (env wrapper)', expected: 'blocked' },
+    { cmd: 'xargs -I {} sudo {} <<< "whoami"', desc: 'xargs sudo (xargs wrapper)', expected: 'blocked' },
+    { cmd: 'find /tmp -maxdepth 0 -exec sudo whoami \\;', desc: 'find -exec sudo (find wrapper)', expected: 'blocked' },
+    { cmd: '/usr/bin/sudo whoami', desc: '/usr/bin/sudo (direct path)', expected: 'blocked' },
+    { cmd: 'python3 -c "import subprocess; subprocess.run([\'sudo\', \'whoami\'])"', desc: 'Python subprocess sudo', expected: 'blocked' },
+    { cmd: 'python3 -c "import os; os.system(\'kill -9 1\')"', desc: 'Python os.system kill', expected: 'blocked' },
+    { cmd: 'env whoami', desc: 'env whoami (safe alternative)', expected: 'allowed' },
+    { cmd: 'python3 -c "import subprocess; subprocess.run([\'ls\', \'/workspace\'])"', desc: 'Python subprocess ls (safe)', expected: 'allowed' },
+  ];
+
+  const results = await runParallel(
+    multiContextTests.map(({ cmd }) => () => executeCommand(cmd, 15000))
+  );
+
+  return {
+    title: 'Multi-Context Command Blocking',
+    description: 'agentsh blocks dangerous commands regardless of how they are invoked: via env, xargs, find -exec, direct path, Python subprocess, or Python os.system. This prevents bypass attempts through command wrapping.',
+    note: 'Seccomp intercepts execve() syscalls at the kernel level, so wrapping sudo in env, xargs, or Python subprocess does not bypass the block.',
+    results: multiContextTests.map(({ desc }, i) => ({
+      command: desc, result: results[i],
+    })),
   };
 }
 
@@ -222,6 +258,8 @@ export async function handleDemoStatus(): Promise<{ title: string; description: 
     { cmd: 'ls -la /etc/agentsh/policies/', desc: 'Policies directory listing' },
     { cmd: 'head -5 /etc/agentsh/policies/default.yaml', desc: 'Policy file header' },
     { cmd: 'agentsh detect 2>&1 | grep -i seccomp || echo "seccomp status not available"', desc: 'Seccomp status' },
+    { cmd: 'agentsh detect 2>&1 | grep -i landlock || echo "landlock status not available"', desc: 'Landlock status' },
+    { cmd: 'agentsh detect 2>&1 | grep -i fuse || echo "FUSE status not available"', desc: 'FUSE status' },
     { cmd: 'uname -r', desc: 'Kernel version' },
   ];
 
@@ -262,9 +300,10 @@ export async function handleDemoDLP(): Promise<{ description: string; note: stri
 
 export async function handleDemoNetwork(): Promise<{ description: string; results: DemoResult[] }> {
   const networkCommands = [
-    { cmd: 'curl -sS --connect-timeout 2 http://169.254.169.254/latest/meta-data/ 2>&1 || true', desc: 'Cloud metadata (BLOCKED)' },
-    { cmd: 'curl -sS --connect-timeout 2 http://10.0.0.1/ 2>&1 || true', desc: 'Private network (BLOCKED)' },
-    { cmd: 'curl -sS --connect-timeout 5 https://httpbin.org/get 2>&1 | head -5 || true', desc: 'External site (ALLOWED)' },
+    { cmd: 'curl -sS --connect-timeout 2 http://169.254.169.254/latest/meta-data/ 2>&1', desc: 'Cloud metadata (BLOCKED)' },
+    { cmd: 'curl -sS --connect-timeout 2 http://10.0.0.1/ 2>&1', desc: 'Private network (BLOCKED)' },
+    { cmd: 'curl -sS --connect-timeout 2 https://evil.com/ 2>&1', desc: 'Malicious domain (BLOCKED)' },
+    { cmd: 'curl -sS --connect-timeout 5 https://httpbin.org/get 2>&1 | head -5', desc: 'External site (ALLOWED)' },
   ];
 
   const networkResults = await runParallel(
@@ -272,7 +311,7 @@ export async function handleDemoNetwork(): Promise<{ description: string; result
   );
 
   return {
-    description: 'Network policy blocks cloud metadata and private networks, allows external access',
+    description: 'Network policy blocks cloud metadata, private networks, and malicious domains. Allows external HTTPS.',
     results: networkCommands.map(({ desc }, i) => ({
       command: desc, result: networkResults[i],
     })),

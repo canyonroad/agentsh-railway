@@ -8,7 +8,7 @@ mkdir -p /workspace
 
 # Start agentsh server in background
 echo "Starting agentsh server..."
-agentsh server --config /etc/agentsh/config.yaml &
+agentsh server --config /etc/agentsh/config.yaml >> /var/log/agentsh/server.log 2>&1 &
 AGENTSH_PID=$!
 
 # Wait for agentsh to be ready (up to 30 seconds)

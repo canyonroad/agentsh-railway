@@ -18,21 +18,22 @@ RUN npm run build
 # =============================================================================
 FROM ubuntu:22.04
 
+ARG AGENTSH_REPO=canyonroad/agentsh
+ARG AGENTSH_TAG=v0.17.0
+ARG DEB_ARCH=amd64
+
 # Prevent interactive prompts during install
 ENV DEBIAN_FRONTEND=noninteractive
-
-# Cache buster for layer invalidation
-ARG CACHE_BUST=20260224-v2
 
 # Install system dependencies + tools that agentsh will block (for demo)
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
         curl \
         ca-certificates \
+        bash \
         libseccomp2 \
         fuse3 \
         python3 \
-        python3-pip \
         git \
         sudo \
         openssh-client \
@@ -48,13 +49,11 @@ RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && \
     rm -rf /var/lib/apt/lists/*
 
 # Download and install agentsh
-ARG AGENTSH_VERSION=0.10.4
-ARG AGENTSH_REPO=canyonroad/agentsh
-ARG DEB_ARCH=amd64
 RUN set -eux; \
-    deb="agentsh_${AGENTSH_VERSION}_linux_${DEB_ARCH}.deb"; \
-    url="https://github.com/${AGENTSH_REPO}/releases/download/v${AGENTSH_VERSION}/${deb}"; \
-    echo "Downloading agentsh v${AGENTSH_VERSION}: ${url}"; \
+    version="${AGENTSH_TAG#v}"; \
+    deb="agentsh_${version}_linux_${DEB_ARCH}.deb"; \
+    url="https://github.com/${AGENTSH_REPO}/releases/download/${AGENTSH_TAG}/${deb}"; \
+    echo "Downloading agentsh ${AGENTSH_TAG}: ${url}"; \
     curl -fsSL -L "${url}" -o /tmp/agentsh.deb; \
     dpkg -i /tmp/agentsh.deb; \
     rm -f /tmp/agentsh.deb; \
@@ -77,9 +76,14 @@ COPY policies/default.yaml /etc/agentsh/policies/default.yaml
 # Set ownership
 RUN chown -R root:root /var/lib/agentsh /var/log/agentsh /etc/agentsh
 
-# Environment for shell shim (installed at runtime after server starts)
-ENV AGENTSH_SHIM_FORCE=1
+# Enable FUSE user_allow_other (for FUSE filesystem overlay)
+RUN echo "user_allow_other" >> /etc/fuse.conf 2>/dev/null || true
+
+# Environment for shell shim
+# AGENTSH_SHIM_FORCE=1 ensures the shim routes through agentsh even without a TTY
+# (Railway runs commands via HTTP API with no TTY attached)
 ENV AGENTSH_SERVER=http://127.0.0.1:18080
+ENV AGENTSH_SHIM_FORCE=1
 
 # Copy built Node.js app
 WORKDIR /app

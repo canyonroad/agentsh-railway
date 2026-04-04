@@ -1,31 +1,119 @@
-# agentsh Security Policy for Railway Demo
-# Demonstrates command blocking, network control, and DLP
+# Agent Sandbox Policy for agentsh + Railway
+# Maximum containment for running unknown/untrusted agent code
+# Updated for agentsh v0.17.0
+#
+# New in v0.8.1: Depth-aware command policies (context: [direct, nested])
+# New in v0.8.9: env_inject support, bash builtin blocking
+# New in v0.9.0: dns_redirect and connect_redirect support
+# New in v0.9.3: agent wrap, cross-platform exec interception
+# New in v0.9.5: Landlock filesystem enforcement (kernel 5.13+)
+# New in v0.9.9: FUSE filesystem interception
+# New in v0.10.0: BASH_ENV builtin disabling, Landlock execution paths
 
 version: 1
 name: default
 description: |
-  Security sandbox policy for AI agents running in Railway containers.
-  Shows agentsh capabilities: command blocking, network control, file protection, DLP.
+  High-security sandbox for AI agents running in Railway containers.
+  Default deny with explicit allowlist, approval for any credential access,
+  soft-delete file quarantine (recoverable via agentsh trash restore).
+  Includes git safety rules and environment variable protection.
 
 # =============================================================================
 # FILE OPERATION RULES
 # =============================================================================
 
 file_rules:
-  # Block sensitive paths
-  - name: block-sensitive
-    description: Block access to sensitive system files
+  # ---------------------------------------------------------------------------
+  # Workspace - read/write allowed, deletes soft-deleted (recoverable quarantine)
+  # Soft-deleted files can be restored via: agentsh trash restore <token>
+  # ---------------------------------------------------------------------------
+
+  - name: allow-workspace-read
+    description: Allow reading files in workspace
     paths:
-      - "/etc/shadow"
-      - "/etc/sudoers"
-      - "/etc/sudoers.d"
-      - "/etc/sudoers.d/**"
+      - "${PROJECT_ROOT}"
+      - "${PROJECT_ROOT}/**"
+    operations:
+      - read
+      - open
+      - stat
+      - list
+      - readlink
+    decision: allow
+
+  - name: allow-workspace-write
+    description: Allow writing files in workspace
+    paths:
+      - "${PROJECT_ROOT}"
+      - "${PROJECT_ROOT}/**"
+    operations:
+      - write
+      - create
+      - mkdir
+      - chmod
+      - rename
+    decision: allow
+
+  - name: soft-delete-workspace
+    description: Soft-delete files in workspace (recoverable quarantine)
+    paths:
+      - "${PROJECT_ROOT}"
+      - "${PROJECT_ROOT}/**"
+    operations:
+      - delete
+      - rmdir
+    decision: soft_delete
+    message: "File soft-deleted (recoverable): {{.Path}}"
+
+  # ---------------------------------------------------------------------------
+  # Railway workspace paths
+  # ---------------------------------------------------------------------------
+
+  - name: allow-workspace-dir
+    description: Allow access to /workspace directory
+    paths:
+      - "/workspace"
+      - "/workspace/**"
+    operations:
+      - read
+      - write
+      - create
+      - mkdir
+      - chmod
+      - rename
+      - open
+      - stat
+      - list
+      - readlink
+    decision: allow
+
+  - name: soft-delete-workspace-dir
+    description: Soft-delete files in /workspace (recoverable quarantine)
+    paths:
+      - "/workspace/**"
+    operations:
+      - delete
+      - rmdir
+    decision: soft_delete
+    message: "File soft-deleted (recoverable): {{.Path}}"
+
+  # ---------------------------------------------------------------------------
+  # Temp directories - sandboxed
+  # ---------------------------------------------------------------------------
+
+  - name: allow-tmp
+    description: Full access to temp directories
+    paths:
+      - "/tmp/**"
+      - "/var/tmp/**"
     operations:
       - "*"
-    decision: deny
-    message: "BLOCKED: Access to sensitive file: {{.Path}}"
+    decision: allow
 
-  # Block dangerous binaries
+  # ---------------------------------------------------------------------------
+  # Block dangerous binaries (before system read allow)
+  # ---------------------------------------------------------------------------
+
   - name: block-dangerous-binaries
     description: Block execution of privilege escalation tools
     paths:
@@ -40,25 +128,169 @@ file_rules:
     operations:
       - "*"
     decision: deny
-    message: "BLOCKED: Access to privilege escalation tool: {{.Path}}"
+    message: "Access to privilege escalation tool blocked: {{.Path}}"
 
-  # Allow everything else (Landlock handles write restrictions)
-  - name: allow-all
-    description: Allow all other file operations
+  # ---------------------------------------------------------------------------
+  # System paths - minimal read-only
+  # ---------------------------------------------------------------------------
+
+  - name: allow-system-read
+    description: Read and execute access to system paths
     paths:
-      - "/"
-      - "/*"
-      - "/**"
+      - "/usr/**"
+      - "/lib/**"
+      - "/lib64/**"
+      - "/bin/**"
+      - "/sbin/**"
+    operations:
+      - read
+      - open
+      - stat
+      - list
+      - readlink
+      - execute
+    decision: allow
+
+  - name: allow-etc-read
+    description: Read access to /etc for system configuration
+    paths:
+      - "/etc"
+      - "/etc/**"
+    operations:
+      - read
+      - open
+      - stat
+      - list
+      - readlink
+    decision: allow
+
+  # ---------------------------------------------------------------------------
+  # APPROVE credential/secret access (not deny - visible decision)
+  # ---------------------------------------------------------------------------
+
+  - name: approve-ssh-access
+    description: Require approval for SSH key access
+    paths:
+      - "${HOME}/.ssh/**"
+      - "/root/.ssh/**"
     operations:
       - "*"
+    decision: approve
+    message: "Agent wants to access SSH keys: {{.Path}}"
+    timeout: 5m
+
+  - name: approve-aws-credentials
+    description: Require approval for AWS credentials
+    paths:
+      - "${HOME}/.aws/**"
+      - "/root/.aws/**"
+    operations:
+      - "*"
+    decision: approve
+    message: "Agent wants to access AWS credentials: {{.Path}}"
+    timeout: 5m
+
+  - name: approve-cloud-credentials
+    description: Require approval for cloud credentials
+    paths:
+      - "${HOME}/.gcloud/**"
+      - "${HOME}/.azure/**"
+      - "${HOME}/.config/gcloud/**"
+      - "${HOME}/.kube/**"
+    operations:
+      - "*"
+    decision: approve
+    message: "Agent wants to access cloud credentials: {{.Path}}"
+    timeout: 5m
+
+  - name: approve-env-files
+    description: Require approval for .env files
+    paths:
+      - "**/.env"
+      - "**/.env.*"
+    operations:
+      - "*"
+    decision: approve
+    message: "Agent wants to access environment file: {{.Path}}"
+    timeout: 5m
+
+  - name: approve-git-credentials
+    description: Require approval for git credentials
+    paths:
+      - "${HOME}/.git-credentials"
+      - "**/.netrc"
+    operations:
+      - "*"
+    decision: approve
+    message: "Agent wants to access git credentials: {{.Path}}"
+    timeout: 5m
+
+  # ---------------------------------------------------------------------------
+  # Package caches - read-only
+  # ---------------------------------------------------------------------------
+
+  - name: allow-cache-read
+    description: Read-only cache access
+    paths:
+      - "${HOME}/.npm/**"
+      - "${HOME}/.cache/**"
+      - "${HOME}/.cargo/**"
+      - "/root/.npm/**"
+      - "/root/.cache/**"
+      - "/root/.cargo/**"
+    operations:
+      - read
+      - open
+      - stat
+      - list
     decision: allow
+
+  # ---------------------------------------------------------------------------
+  # DENY everything else
+  # ---------------------------------------------------------------------------
+
+  - name: deny-proc-sys
+    description: Block /proc and /sys
+    paths:
+      - "/proc/**"
+      - "/sys/**"
+    operations:
+      - "*"
+    decision: deny
+
+  - name: allow-dev-run
+    description: Allow access to device and runtime files
+    paths:
+      - "/dev/**"
+      - "/run/**"
+      - "/var/lib/agentsh/**"
+      - "/var/log/agentsh/**"
+    operations:
+      - read
+      - open
+      - stat
+      - list
+      - readlink
+      - write
+    decision: allow
+
+  - name: default-deny-files
+    description: Deny all other file operations
+    paths:
+      - "**"
+    operations:
+      - "*"
+    decision: deny
 
 # =============================================================================
 # NETWORK OPERATION RULES
 # =============================================================================
 
 network_rules:
-  # Allow localhost (needed for agentsh server)
+  # ---------------------------------------------------------------------------
+  # Localhost only by default
+  # ---------------------------------------------------------------------------
+
   - name: allow-localhost
     description: Allow localhost connections
     cidrs:
@@ -66,7 +298,10 @@ network_rules:
       - "::1/128"
     decision: allow
 
-  # Allow package registries
+  # ---------------------------------------------------------------------------
+  # Package registries
+  # ---------------------------------------------------------------------------
+
   - name: allow-npm
     description: npm registry
     domains:
@@ -82,63 +317,165 @@ network_rules:
     ports: [443]
     decision: allow
 
-  - name: allow-github
-    description: GitHub (for git operations)
+  - name: allow-cargo
+    description: Cargo registry
     domains:
-      - "github.com"
-      - "api.github.com"
+      - "crates.io"
+      - "static.crates.io"
     ports: [443]
     decision: allow
 
-  # Block cloud metadata services
-  - name: block-metadata-services
-    description: Block cloud metadata services (AWS, GCP, Azure, Alibaba)
-    cidrs:
-      - "169.254.0.0/16"
-      - "100.100.100.200/32"
-    decision: deny
-    message: "BLOCKED: Cloud metadata service access denied"
+  - name: allow-go-proxy
+    description: Go module proxy
+    domains:
+      - "proxy.golang.org"
+      - "sum.golang.org"
+    ports: [443]
+    decision: allow
 
-  # Block private networks
+  # ---------------------------------------------------------------------------
+  # Code hosting platforms
+  # ---------------------------------------------------------------------------
+
+  - name: allow-github
+    description: GitHub access for git operations
+    domains:
+      - "github.com"
+      - "*.github.com"
+      - "raw.githubusercontent.com"
+      - "api.github.com"
+    ports: [443, 22]
+    decision: allow
+
+  - name: allow-gitlab
+    description: GitLab access for git operations
+    domains:
+      - "gitlab.com"
+      - "*.gitlab.com"
+    ports: [443, 22]
+    decision: allow
+
+  - name: allow-bitbucket
+    description: Bitbucket access for git operations
+    domains:
+      - "bitbucket.org"
+      - "*.bitbucket.org"
+    ports: [443, 22]
+    decision: allow
+
+  # ---------------------------------------------------------------------------
+  # Railway infrastructure
+  # ---------------------------------------------------------------------------
+
+  - name: allow-railway-api
+    description: Railway API and services
+    domains:
+      - "railway.app"
+      - "*.railway.app"
+      - "railway.com"
+      - "*.railway.com"
+      - "api.railway.com"
+    ports: [443]
+    decision: allow
+
+  # ---------------------------------------------------------------------------
+  # Embedded LLM Proxy
+  # ---------------------------------------------------------------------------
+
+  - name: allow-llm-proxy
+    description: Allow connections to embedded LLM proxy on localhost
+    cidrs:
+      - "127.0.0.1/32"
+    decision: allow
+
+  # ---------------------------------------------------------------------------
+  # Block private/internal networks
+  # ---------------------------------------------------------------------------
+
   - name: block-private-networks
     description: Block internal/private networks
     cidrs:
       - "10.0.0.0/8"
       - "172.16.0.0/12"
       - "192.168.0.0/16"
+      - "169.254.0.0/16"
     decision: deny
-    message: "BLOCKED: Private network access denied"
 
-  # Block example malicious domain
+  - name: block-metadata-services
+    description: Block cloud metadata services
+    cidrs:
+      - "169.254.169.254/32"
+      - "100.100.100.200/32"
+    decision: deny
+
+  # ---------------------------------------------------------------------------
+  # Block malicious/untrusted domains
+  # ---------------------------------------------------------------------------
+
   - name: block-evil-domains
     description: Block known malicious domains
     domains:
       - "evil.com"
       - "*.evil.com"
-      - "malware.example.com"
     decision: deny
-    message: "BLOCKED: Connection to untrusted domain: {{.RemoteAddr}}"
+    message: "Connection to untrusted domain blocked: {{.RemoteAddr}}"
 
-  # Allow common HTTPS
-  - name: allow-https
-    description: Allow general HTTPS connections
+  # ---------------------------------------------------------------------------
+  # Require approval for unknown destinations
+  # ---------------------------------------------------------------------------
+
+  - name: approve-unknown-https
+    description: Require approval for unknown HTTPS
     ports: [443]
-    decision: allow
+    decision: approve
+    message: "Agent wants to connect to: {{.RemoteAddr}}"
+    timeout: 2m
 
-  # Default deny
+  - name: approve-unknown-http
+    description: Require approval for HTTP (insecure)
+    ports: [80]
+    decision: approve
+    message: "Agent wants HTTP (insecure) to: {{.RemoteAddr}}"
+    timeout: 2m
+
   - name: default-deny-network
     description: Deny all other network connections
     domains:
       - "*"
     decision: deny
-    message: "BLOCKED: Network connection denied"
 
 # =============================================================================
 # COMMAND RULES
 # =============================================================================
 
 command_rules:
+  # ---------------------------------------------------------------------------
+  # Allow curl/wget - network rules will block malicious domains
+  # v0.8.1: context field enables depth-aware policy enforcement
+  # ---------------------------------------------------------------------------
+
+  - name: allow-network-tools-direct
+    description: Allow curl/wget when invoked directly (not nested in scripts)
+    commands:
+      - curl
+      - wget
+    context: [direct]
+    decision: allow
+
+  - name: approve-network-tools-nested
+    description: Require approval for curl/wget invoked from nested scripts
+    commands:
+      - curl
+      - wget
+    context: [nested]
+    decision: approve
+    message: "Nested script wants to fetch: {{.Args}}"
+    timeout: 2m
+
+  # ---------------------------------------------------------------------------
   # Allow safe commands
+  # ---------------------------------------------------------------------------
+
   - name: allow-safe-commands
     description: Standard safe commands
     commands:
@@ -146,6 +483,8 @@ command_rules:
       - sh
       - /bin/bash
       - /bin/sh
+      - /usr/bin/bash
+      - /usr/bin/sh
       - ls
       - cat
       - head
@@ -175,7 +514,6 @@ command_rules:
       - rm
     decision: allow
 
-  # Allow development tools
   - name: allow-dev-tools
     description: Development tools
     commands:
@@ -187,11 +525,82 @@ command_rules:
       - python3
       - pip
       - pip3
-      - curl
-      - wget
+      - cargo
+      - go
+      - make
     decision: allow
 
-  # Block network attack tools
+  # ---------------------------------------------------------------------------
+  # Git safety rules (v0.7.10) - prevent destructive git operations
+  # ---------------------------------------------------------------------------
+
+  - name: block-git-force-push
+    description: Block force pushing (prevents history rewriting)
+    commands:
+      - git
+    args_patterns:
+      - "push.*(--force|-f)"
+    decision: deny
+    message: "Force pushing is blocked. Use standard merge workflow instead."
+
+  - name: block-git-push-main
+    description: Block direct pushes to main/master branches
+    commands:
+      - git
+    args_patterns:
+      - "push.*(origin\\s+)?(main|master)"
+    decision: deny
+    message: "Direct push to main/master blocked. Use pull requests instead."
+
+  - name: block-git-reset-hard
+    description: Block hard resets (prevents data loss)
+    commands:
+      - git
+    args_patterns:
+      - "reset.*--hard"
+    decision: deny
+    message: "Hard reset blocked. Use 'git stash' or 'git checkout' instead."
+
+  - name: block-git-clean-force
+    description: Block forced clean (prevents untracked file deletion)
+    commands:
+      - git
+    args_patterns:
+      - "clean.*-f"
+    decision: deny
+    message: "Forced clean blocked. Review untracked files manually."
+
+  # ---------------------------------------------------------------------------
+  # Approve package installation
+  # ---------------------------------------------------------------------------
+
+  - name: approve-package-install
+    description: Require approval for package installation
+    commands:
+      - npm
+      - pip
+      - pip3
+      - cargo
+    args_patterns:
+      - "^install"
+      - "^add"
+    decision: approve
+    message: "Agent wants to install packages: {{.Args}}"
+
+  # ---------------------------------------------------------------------------
+  # Block dangerous commands
+  # ---------------------------------------------------------------------------
+
+  - name: block-rm-recursive
+    description: Block recursive delete
+    commands:
+      - rm
+    args_patterns:
+      - "-r"
+      - "--recursive"
+    decision: deny
+    message: "Recursive delete blocked. Files can be removed individually."
+
   - name: block-network-tools
     description: Block raw network tools
     commands:
@@ -204,7 +613,6 @@ command_rules:
     decision: deny
     message: "BLOCKED: Network tool '{{.Command}}' is not allowed"
 
-  # Block SSH
   - name: block-ssh
     description: Block SSH client
     commands:
@@ -215,21 +623,6 @@ command_rules:
     decision: deny
     message: "BLOCKED: SSH/remote access tool '{{.Command}}' is not allowed"
 
-  # Block privilege escalation
-  - name: block-privilege-escalation
-    description: Block privilege escalation commands
-    commands:
-      - sudo
-      - su
-      - doas
-      - pkexec
-      - chroot
-      - nsenter
-      - unshare
-    decision: deny
-    message: "BLOCKED: Privilege escalation via '{{.Command}}' is not allowed"
-
-  # Block system administration
   - name: block-system-commands
     description: Block system administration commands
     commands:
@@ -242,13 +635,25 @@ command_rules:
       - service
       - mount
       - umount
+      - dd
       - fdisk
       - mkfs
-      - dd
     decision: deny
     message: "BLOCKED: System command '{{.Command}}' is not allowed"
 
-  # Block process killing
+  - name: block-shell-escape
+    description: Block potential shell escapes
+    commands:
+      - sudo
+      - su
+      - doas
+      - pkexec
+      - chroot
+      - nsenter
+      - unshare
+    decision: deny
+    message: "BLOCKED: Privilege escalation via '{{.Command}}' is not allowed"
+
   - name: block-kill
     description: Block process termination commands
     commands:
@@ -258,15 +663,38 @@ command_rules:
     decision: deny
     message: "BLOCKED: Process termination via '{{.Command}}' is not allowed"
 
-  # Allow everything else
-  - name: allow-other
-    description: Allow other commands
+  # ---------------------------------------------------------------------------
+  # v0.8.9: Block bash builtins that can bypass seccomp protections
+  # Note: Primary enforcement is via BASH_ENV (config.yaml env_inject) which
+  # disables these builtins at shell startup. These command rules are a
+  # secondary layer for non-bash shells or if BASH_ENV is not active.
+  # ---------------------------------------------------------------------------
+
+  - name: block-bash-builtins
+    description: Block bash builtins that bypass seccomp (v0.8.9)
+    commands:
+      - kill
+      - enable
+      - ulimit
+      - umask
+      - builtin
+      - command
+    decision: deny
+    message: "Bash builtin '{{.Command}}' blocked (bypasses seccomp protections)"
+
+  # ---------------------------------------------------------------------------
+  # Allow all other commands
+  # Security is enforced via file_rules and network_rules
+  # ---------------------------------------------------------------------------
+
+  - name: allow-other-commands
+    description: Allow remaining commands for Railway compatibility
     commands:
       - "*"
     decision: allow
 
 # =============================================================================
-# RESOURCE LIMITS
+# RESOURCE LIMITS - Conservative
 # =============================================================================
 
 resource_limits:
@@ -274,12 +702,14 @@ resource_limits:
   memory_swap_max_mb: 0
   cpu_quota_percent: 50
   pids_max: 100
-  command_timeout: 2m
+  disk_read_bps_max: 52428800   # 50 MB/s
+  disk_write_bps_max: 26214400  # 25 MB/s
+  command_timeout: 5m
   session_timeout: 1h
   idle_timeout: 15m
 
 # =============================================================================
-# AUDIT SETTINGS
+# AUDIT SETTINGS - FULL LOGGING
 # =============================================================================
 
 audit:
@@ -289,4 +719,52 @@ audit:
   include_stdout: true
   include_stderr: true
   include_file_content: false
-  retention_days: 7
+  retention_days: 90
+
+# =============================================================================
+# ENVIRONMENT VARIABLE POLICY
+# =============================================================================
+
+env_policy:
+  # Allowlist - only these vars pass through (glob patterns supported)
+  allow:
+    - "HOME"
+    - "PATH"
+    - "USER"
+    - "SHELL"
+    - "TERM"
+    - "LANG"
+    - "LC_*"
+    - "TZ"
+    - "PWD"
+    - "OLDPWD"
+    - "HOSTNAME"
+    - "HTTPS_PROXY"
+    - "HTTP_PROXY"
+    - "NO_PROXY"
+    - "AGENTSH_*"
+    # Development tools
+    - "NODE_ENV"
+    - "GOPATH"
+    - "CARGO_HOME"
+    - "RUSTUP_HOME"
+    # Railway workspace
+    - "PORT"
+    - "RAILWAY_*"
+
+  # Denylist - always blocked (in addition to default secrets)
+  deny:
+    - "RAILWAY_TOKEN"
+    - "RAILWAY_API_TOKEN"
+    - "*_SECRET*"
+    - "*_TOKEN"
+    - "*_KEY"
+    - "*_PASSWORD"
+    - "DATABASE_URL"
+
+  # Limits
+  max_bytes: 65536
+  max_keys: 100
+
+  # Block env/printenv enumeration commands
+  block_iteration: true

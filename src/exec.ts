@@ -115,7 +115,9 @@ function executeCommandWithRetry(
         combinedOutput.includes('Network is unreachable') ||
         combinedOutput.includes('No route to host') ||
         combinedOutput.includes('Connection timed out') ||
-        combinedOutput.includes('Could not resolve host');
+        combinedOutput.includes('Connection timeout') ||
+        combinedOutput.includes('Could not resolve host') ||
+        combinedOutput.includes('HTTP code 403 from proxy');
 
       const cleanedStdout = stdoutStr
         .replace(/agentsh: auto-starting server[^\n]*\n?/g, '')
@@ -179,8 +181,9 @@ function extractBlockMessage(output: string): string {
   if (output.includes('Connection refused')) return 'Network connection blocked';
   if (output.includes('Network is unreachable')) return 'Network access blocked';
   if (output.includes('No route to host')) return 'Network access blocked';
-  if (output.includes('Connection timed out')) return 'Network connection blocked';
+  if (output.includes('Connection timed out') || output.includes('Connection timeout')) return 'Network connection blocked';
   if (output.includes('Could not resolve host')) return 'DNS resolution blocked';
+  if (output.includes('HTTP code 403 from proxy')) return 'Blocked by network proxy';
   if (output.includes('command failed')) return 'Command blocked (kernel-level enforcement)';
 
   return 'Command blocked by policy';
