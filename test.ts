@@ -1,7 +1,7 @@
 /**
  * agentsh Railway Demo - Security Test Suite
  *
- * Runs 75+ security tests against the deployed Railway service.
+ * Runs 81 security tests against the deployed Railway service.
  *
  * Usage:
  *   export RAILWAY_URL=https://your-service.up.railway.app
@@ -70,6 +70,9 @@ async function main() {
   });
 
   const statusData = await fetchDemo('status');
+  const proxyEnvData = await executeCommand(
+    'env | sort | grep -E "^(ALL_PROXY|HTTP_PROXY|HTTPS_PROXY|NO_PROXY|all_proxy|http_proxy|https_proxy|no_proxy)="'
+  );
 
   await test('agentsh binary installed', async () => {
     const result = statusData.results.find((r: any) => r.command === 'agentsh version');
@@ -109,6 +112,24 @@ async function main() {
   await test('Seccomp status detected', async () => {
     const result = statusData.results.find((r: any) => r.command === 'Seccomp status');
     return result?.result?.stdout?.includes('seccomp') ?? false;
+  });
+
+  await test('Uppercase proxy env vars injected', async () => {
+    return (
+      proxyEnvData.stdout.includes('ALL_PROXY=') &&
+      proxyEnvData.stdout.includes('HTTP_PROXY=') &&
+      proxyEnvData.stdout.includes('HTTPS_PROXY=') &&
+      proxyEnvData.stdout.includes('NO_PROXY=')
+    );
+  });
+
+  await test('Lowercase proxy env vars injected', async () => {
+    return (
+      proxyEnvData.stdout.includes('all_proxy=') &&
+      proxyEnvData.stdout.includes('http_proxy=') &&
+      proxyEnvData.stdout.includes('https_proxy=') &&
+      proxyEnvData.stdout.includes('no_proxy=')
+    );
   });
 
   // --------------------------------------------------------------------------

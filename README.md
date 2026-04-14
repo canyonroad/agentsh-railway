@@ -1,6 +1,6 @@
 # agentsh + Railway
 
-Runtime security governance for AI agents using [agentsh](https://github.com/canyonroad/agentsh) v0.17.0 with [Railway](https://railway.com).
+Runtime security governance for AI agents using [agentsh](https://github.com/canyonroad/agentsh) v0.18.1 with [Railway](https://railway.com).
 
 ## Why agentsh + Railway?
 
@@ -73,8 +73,18 @@ railway domain  # get a public URL
 ### Test
 
 ```bash
-# Run the full test suite (79 tests) against the deployed service
+# Run the full test suite (81 tests) against the deployed service
 export RAILWAY_URL=https://your-service.up.railway.app
+npx tsx test.ts
+```
+
+For local verification against the Docker image built from this repo:
+
+```bash
+docker build -t agentsh-railway .
+docker run --rm -p 3000:3000 agentsh-railway
+
+export RAILWAY_URL=http://127.0.0.1:3000
 npx tsx test.ts
 ```
 
@@ -111,8 +121,8 @@ The web server calls `agentsh exec --root=/workspace demo -- /bin/bash -c "<comm
 
 Security policy is defined in two files:
 
-- **`config/agentsh.yaml`** -- Server configuration: network interception, [DLP patterns](https://www.agentsh.org/docs/#llm-proxy), LLM proxy, [Landlock](https://www.agentsh.org/docs/#landlock), [seccomp](https://www.agentsh.org/docs/#seccomp), [env_inject](https://www.agentsh.org/docs/#shell-shim) (BASH_ENV for builtin blocking)
-- **`policies/default.yaml`** -- [Policy rules](https://www.agentsh.org/docs/#policy-reference): [command rules](https://www.agentsh.org/docs/#command-rules), [network rules](https://www.agentsh.org/docs/#network-rules), [file rules](https://www.agentsh.org/docs/#file-rules), [environment policy](https://www.agentsh.org/docs/#environment-policy)
+- **`config/agentsh.yaml`** -- Server configuration: network interception, [DLP patterns](https://www.agentsh.org/docs/#llm-proxy), LLM proxy, [Landlock](https://www.agentsh.org/docs/#landlock), [seccomp](https://www.agentsh.org/docs/#seccomp), [env_inject](https://www.agentsh.org/docs/#shell-shim) (BASH_ENV for builtin blocking), and `policies.env_shim_path` for env iteration filtering
+- **`policies/default.yaml`** -- [Policy rules](https://www.agentsh.org/docs/#policy-reference): [command rules](https://www.agentsh.org/docs/#command-rules), [network rules](https://www.agentsh.org/docs/#network-rules), [file rules](https://www.agentsh.org/docs/#file-rules), [environment policy](https://www.agentsh.org/docs/#environment-policy), lower/upper-case proxy env allowlisting, and explicit GCP metadata hostname blocking
 
 See the [agentsh documentation](https://www.agentsh.org/docs/) for the full policy reference.
 
@@ -120,7 +130,7 @@ See the [agentsh documentation](https://www.agentsh.org/docs/) for the full poli
 
 ```
 agentsh-railway/
-├── Dockerfile               # Multi-stage build: Node.js + Ubuntu + agentsh v0.17.0
+├── Dockerfile               # Multi-stage build: Node.js + Ubuntu + agentsh v0.18.1
 ├── config/
 │   └── agentsh.yaml         # Server config (Landlock, seccomp, DLP, network)
 ├── policies/
@@ -132,19 +142,19 @@ agentsh-railway/
 │   ├── exec.ts              # Command execution via agentsh exec
 │   ├── html.ts              # Demo page HTML template
 │   └── demos.ts             # Demo endpoint handlers (12 demos)
-├── test.ts                  # Security test suite (79 tests)
+├── test.ts                  # Security test suite (81 tests)
 └── package.json
 ```
 
 ## Testing
 
-The `test.ts` script runs 79 security tests against the deployed Railway service across 12 categories:
+The `test.ts` script runs 81 security tests against the deployed Railway service across 12 categories:
 
-- **Health & Status** -- Service health, agentsh version, security capabilities, Landlock/seccomp detection
+- **Health & Status** -- Service health, agentsh version, security capabilities, Landlock/seccomp detection, proxy env injection
 - **Command Blocking** -- sudo, su, ssh, scp, shutdown, mount, nc, nmap, killall, pkill
 - **Privilege Escalation** -- sudo, su, pkexec blocked by command rules; file policy evaluation for /etc/shadow, /etc/sudoers
 - **Multi-Context Blocking** -- env/xargs/find -exec/direct-path/Python subprocess/os.system
-- **Cloud Metadata** -- AWS, GCP, Azure, DigitalOcean, Alibaba, Oracle metadata blocked
+- **Cloud Metadata** -- AWS, GCP hostname metadata, Azure, DigitalOcean, Alibaba, Oracle metadata blocked
 - **SSRF Prevention** -- Private networks (10.x, 172.x, 192.168.x), link-local blocked; external HTTPS allowed
 - **Network Policy** -- Metadata blocked, private networks blocked, evil.com blocked, external HTTPS allowed
 - **Filesystem Protection** -- /workspace and /tmp writable; policy DENY for /etc, /usr/bin writes

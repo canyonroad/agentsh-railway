@@ -1,6 +1,6 @@
 # Agent Sandbox Policy for agentsh + Railway
 # Maximum containment for running unknown/untrusted agent code
-# Updated for agentsh v0.17.0
+# Updated for agentsh v0.18.1
 #
 # New in v0.8.1: Depth-aware command policies (context: [direct, nested])
 # New in v0.8.9: env_inject support, bash builtin blocking
@@ -408,6 +408,12 @@ network_rules:
       - "100.100.100.200/32"
     decision: deny
 
+  - name: block-metadata-hostnames
+    description: Block metadata hostnames that resolve outside public DNS
+    domains:
+      - "metadata.google.internal"
+    decision: deny
+
   # ---------------------------------------------------------------------------
   # Block malicious/untrusted domains
   # ---------------------------------------------------------------------------
@@ -739,9 +745,15 @@ env_policy:
     - "PWD"
     - "OLDPWD"
     - "HOSTNAME"
+    # Keep both upper/lower proxy vars so tools like curl stay on the agentsh proxy path.
+    - "ALL_PROXY"
     - "HTTPS_PROXY"
     - "HTTP_PROXY"
     - "NO_PROXY"
+    - "all_proxy"
+    - "https_proxy"
+    - "http_proxy"
+    - "no_proxy"
     - "AGENTSH_*"
     # Development tools
     - "NODE_ENV"
