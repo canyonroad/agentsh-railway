@@ -1,5 +1,5 @@
 # agentsh Server Configuration for Railway
-# Updated for agentsh v0.17.0
+# Updated for agentsh v0.18.3
 # Policy-based security mode (relies on default.yaml for enforcement)
 #
 # v0.8.1: Added execve interception with depth-aware policies
@@ -48,7 +48,7 @@ audit:
     max_age_days: 90
 
 # =============================================================================
-# SECURITY CONFIGURATION (v0.17.0)
+# SECURITY CONFIGURATION (v0.18.3)
 # =============================================================================
 #
 # Railway kernel capabilities (via agentsh detect):

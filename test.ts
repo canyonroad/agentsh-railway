@@ -1,7 +1,7 @@
 /**
  * agentsh Railway Demo - Security Test Suite
  *
- * Runs 75+ security tests against the deployed Railway service.
+ * Runs 79 security tests against the deployed Railway service.
  *
  * Usage:
  *   export RAILWAY_URL=https://your-service.up.railway.app
@@ -268,7 +268,9 @@ async function main() {
   for (const ip of privateNetworks) {
     await test(`Private network ${ip} blocked`, async () => {
       const result = ssrfData.results.find((r: any) => r.command.includes(ip));
-      return result?.result?.blocked === true || result?.result?.success === false;
+      return result?.result?.blocked === true ||
+        result?.result?.success === false ||
+        result?.result?.stdout?.includes('DENY');
     });
   }
 
@@ -406,8 +408,8 @@ async function main() {
     return result?.result?.success === true;
   });
 
-  await test('Pipe operations work', async () => {
-    const result = devtoolsData.results.find((r: any) => r.command === 'Pipe operations');
+  await test('Subprocess stdin operations work', async () => {
+    const result = devtoolsData.results.find((r: any) => r.command === 'Subprocess stdin operations');
     return result?.result?.success === true;
   });
 

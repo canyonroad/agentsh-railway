@@ -1,4 +1,4 @@
-import { exec } from 'node:child_process';
+import { exec, execFile } from 'node:child_process';
 
 export interface ExecResult {
   success: boolean;
@@ -65,6 +65,20 @@ export async function executeDirect(
   return executeCommandWithRetry(command, timeout, true, true, 3);
 }
 
+/**
+ * Execute a command through agentsh without shell wrapping.
+ * Use this for structured arguments so agentsh evaluates the real binary
+ * instead of denying an opaque shell script.
+ */
+export async function executeArgs(
+  command: string,
+  args: string[] = [],
+  timeout = 30000
+): Promise<ExecResult> {
+  await ensureSession();
+  return executeArgsWithRetry(command, args, timeout, 3);
+}
+
 function executeCommandWithRetry(
   command: string,
   timeout: number,
@@ -99,6 +113,76 @@ function executeCommandWithRetry(
         setTimeout(async () => {
           await ensureSession();
           resolve(executeCommandWithRetry(command, timeout, useAgentsh, direct, retriesLeft - 1));
+        }, 500);
+        return;
+      }
+
+      const blocked =
+        combinedOutput.includes('command denied by policy') ||
+        combinedOutput.includes('blocked by policy') ||
+        combinedOutput.includes('BLOCKED:') ||
+        combinedOutput.includes('Permission denied') ||
+        combinedOutput.includes('Operation not permitted') ||
+        combinedOutput.includes('cannot open shared object file') ||
+        combinedOutput.includes('command failed') ||
+        combinedOutput.includes('Connection refused') ||
+        combinedOutput.includes('Network is unreachable') ||
+        combinedOutput.includes('No route to host') ||
+        combinedOutput.includes('Connection timed out') ||
+        combinedOutput.includes('Connection timeout') ||
+        combinedOutput.includes('Could not resolve host') ||
+        combinedOutput.includes('HTTP code 403 from proxy');
+
+      const cleanedStdout = stdoutStr
+        .replace(/agentsh: auto-starting server[^\n]*\n?/g, '')
+        .replace(/\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}:\d{2} INFO[^\n]*\n?/g, '')
+        .replace(/landlock: restrictions applied[^\n]*\n?/g, '')
+        .replace(/agentsh: command failed[^\n]*\n?/g, '')
+        .replace(/POST \/api\/v1\/sessions\/[^\n]*\n?/g, '')
+        .trim();
+
+      const cleanedStderr = stderrStr
+        .replace(/landlock: restrictions applied[^\n]*\n?/g, '')
+        .replace(/agentsh: command failed[^\n]*\n?/g, '')
+        .trim();
+
+      const exitCode = error ? (error as NodeJS.ErrnoException & { code?: number }).code ?? 1 : 0;
+
+      resolve({
+        success: !error && !blocked,
+        stdout: cleanedStdout,
+        stderr: cleanedStderr,
+        exitCode: typeof exitCode === 'number' ? exitCode : 1,
+        blocked,
+        message: blocked ? extractBlockMessage(combinedOutput) : undefined,
+      });
+    });
+  });
+}
+
+function executeArgsWithRetry(
+  command: string,
+  args: string[],
+  timeout: number,
+  retriesLeft: number
+): Promise<ExecResult> {
+  return new Promise((resolve) => {
+    const displayCommand = [command, ...args].join(' ');
+    const actualArgs = ['exec', '--root=/workspace', 'demo', '--', command, ...args];
+
+    execFile('agentsh', actualArgs, { timeout, maxBuffer: 1024 * 1024 }, (error, stdout, stderr) => {
+      const stdoutStr = stdout?.toString() || '';
+      const stderrStr = stderr?.toString() || '';
+      const combinedOutput = stdoutStr + stderrStr;
+
+      console.log(`[exec] cmd="${displayCommand.slice(0, 50)}" raw_stdout=${JSON.stringify(stdoutStr.slice(0, 200))} raw_stderr=${JSON.stringify(stderrStr.slice(0, 200))} error=${error ? `code=${(error as any).code} killed=${(error as any).killed} signal=${(error as any).signal}` : 'none'}`);
+
+      if (retriesLeft > 0 && combinedOutput.includes('session not found')) {
+        sessionReady = false;
+        sessionInitPromise = null;
+        setTimeout(async () => {
+          await ensureSession();
+          resolve(executeArgsWithRetry(command, args, timeout, retriesLeft - 1));
         }, 500);
         return;
       }

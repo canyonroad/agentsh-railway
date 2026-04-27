@@ -1,6 +1,6 @@
 # Agent Sandbox Policy for agentsh + Railway
 # Maximum containment for running unknown/untrusted agent code
-# Updated for agentsh v0.17.0
+# Updated for agentsh v0.18.3
 #
 # New in v0.8.1: Depth-aware command policies (context: [direct, nested])
 # New in v0.8.9: env_inject support, bash builtin blocking
@@ -375,6 +375,13 @@ network_rules:
       - "railway.com"
       - "*.railway.com"
       - "api.railway.com"
+    ports: [443]
+    decision: allow
+
+  - name: allow-httpbin-demo
+    description: Demo target for allowed external HTTPS checks
+    domains:
+      - "httpbin.org"
     ports: [443]
     decision: allow
 

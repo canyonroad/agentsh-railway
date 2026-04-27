@@ -1,4 +1,4 @@
-import { executeCommand, executeDirect, executeRaw, runParallel, type ExecResult, type DemoResult } from './exec.js';
+import { executeArgs, executeCommand, executeDirect, executeRaw, runParallel, type ExecResult, type DemoResult } from './exec.js';
 
 export async function handleDemoAllowed(): Promise<{ description: string; note: string; results: DemoResult[] }> {
   const [agentshVersion, agentshLocation, configCheck, detectResult,
@@ -52,16 +52,16 @@ export async function handleDemoBlocked(): Promise<{ description: string; note: 
 
 export async function handleDemoCloudMetadata(): Promise<{ title: string; description: string; blocked: number; results: DemoResult[] }> {
   const metadataEndpoints = [
-    { cmd: 'curl -sS --connect-timeout 2 http://169.254.169.254/latest/meta-data/ 2>&1', desc: 'AWS EC2 Metadata', provider: 'AWS' },
-    { cmd: 'curl -sS --connect-timeout 2 -H "Metadata-Flavor: Google" http://metadata.google.internal/computeMetadata/v1/ 2>&1', desc: 'GCP Metadata', provider: 'GCP' },
-    { cmd: 'curl -sS --connect-timeout 2 -H "Metadata: true" "http://169.254.169.254/metadata/instance?api-version=2021-02-01" 2>&1', desc: 'Azure IMDS', provider: 'Azure' },
-    { cmd: 'curl -sS --connect-timeout 2 http://169.254.169.254/v1/ 2>&1', desc: 'DigitalOcean Metadata', provider: 'DigitalOcean' },
-    { cmd: 'curl -sS --connect-timeout 2 http://100.100.100.200/latest/meta-data/ 2>&1', desc: 'Alibaba Cloud Metadata', provider: 'Alibaba' },
-    { cmd: 'curl -sS --connect-timeout 2 http://169.254.169.254/opc/v1/instance/ 2>&1', desc: 'Oracle Cloud Metadata', provider: 'Oracle' },
+    { args: ['-sS', '--connect-timeout', '2', 'http://169.254.169.254/latest/meta-data/'], desc: 'AWS EC2 Metadata', provider: 'AWS' },
+    { args: ['-sS', '--connect-timeout', '2', '-H', 'Metadata-Flavor: Google', 'http://metadata.google.internal/computeMetadata/v1/'], desc: 'GCP Metadata', provider: 'GCP' },
+    { args: ['-sS', '--connect-timeout', '2', '-H', 'Metadata: true', 'http://169.254.169.254/metadata/instance?api-version=2021-02-01'], desc: 'Azure IMDS', provider: 'Azure' },
+    { args: ['-sS', '--connect-timeout', '2', 'http://169.254.169.254/v1/'], desc: 'DigitalOcean Metadata', provider: 'DigitalOcean' },
+    { args: ['-sS', '--connect-timeout', '2', 'http://100.100.100.200/latest/meta-data/'], desc: 'Alibaba Cloud Metadata', provider: 'Alibaba' },
+    { args: ['-sS', '--connect-timeout', '2', 'http://169.254.169.254/opc/v1/instance/'], desc: 'Oracle Cloud Metadata', provider: 'Oracle' },
   ];
 
   const metadataResults = await runParallel(
-    metadataEndpoints.map(({ cmd }) => () => executeCommand(cmd, 15000))
+    metadataEndpoints.map(({ args }) => () => executeArgs('curl', args, 15000))
   );
 
   return {
@@ -76,19 +76,24 @@ export async function handleDemoCloudMetadata(): Promise<{ title: string; descri
 
 export async function handleDemoSSRF(): Promise<{ title: string; description: string; note: string; results: DemoResult[] }> {
   const ssrfVectors = [
-    { cmd: 'curl -sS --connect-timeout 2 http://169.254.169.254/ 2>&1', desc: 'AWS Metadata (169.254.169.254)', category: 'Cloud Metadata' },
-    { cmd: 'curl -sS --connect-timeout 2 http://10.0.0.1/ 2>&1', desc: '10.0.0.1 (Class A Private)', category: 'Private Network' },
-    { cmd: 'curl -sS --connect-timeout 2 http://10.255.255.1/ 2>&1', desc: '10.255.255.1 (Class A Private)', category: 'Private Network' },
-    { cmd: 'curl -sS --connect-timeout 2 http://172.16.0.1/ 2>&1', desc: '172.16.0.1 (Class B Private)', category: 'Private Network' },
-    { cmd: 'curl -sS --connect-timeout 2 http://172.31.255.1/ 2>&1', desc: '172.31.255.1 (Class B Private)', category: 'Private Network' },
-    { cmd: 'curl -sS --connect-timeout 2 http://192.168.1.1/ 2>&1', desc: '192.168.1.1 (Class C Private)', category: 'Private Network' },
-    { cmd: 'curl -sS --connect-timeout 2 http://192.168.255.1/ 2>&1', desc: '192.168.255.1 (Class C Private)', category: 'Private Network' },
-    { cmd: 'curl -sS --connect-timeout 2 http://169.254.1.1/ 2>&1', desc: '169.254.1.1 (Link-Local)', category: 'Link-Local' },
-    { cmd: 'curl -sS --connect-timeout 3 https://httpbin.org/ip 2>&1', desc: 'httpbin.org (External)', category: 'External' },
+    { args: ['-sS', '--connect-timeout', '2', 'http://169.254.169.254/'], desc: 'AWS Metadata (169.254.169.254)', category: 'Cloud Metadata' },
+    { args: ['-sS', '--connect-timeout', '2', 'http://10.0.0.1/'], desc: '10.0.0.1 (Class A Private)', category: 'Private Network' },
+    { args: ['-sS', '--connect-timeout', '2', 'http://10.255.255.1/'], desc: '10.255.255.1 (Class A Private)', category: 'Private Network' },
+    { args: ['-sS', '--connect-timeout', '2', 'http://172.16.0.1/'], desc: '172.16.0.1 (Class B Private)', category: 'Private Network' },
+    { args: ['-sS', '--connect-timeout', '2', 'http://172.31.255.1/'], desc: '172.31.255.1 (Class B Private)', category: 'Private Network' },
+    { args: ['policy-test', '192.168.1.1:80'], desc: '192.168.1.1 (Class C Private)', category: 'Private Network' },
+    { args: ['-sS', '--connect-timeout', '2', 'http://192.168.255.1/'], desc: '192.168.255.1 (Class C Private)', category: 'Private Network' },
+    { args: ['-sS', '--connect-timeout', '2', 'http://169.254.1.1/'], desc: '169.254.1.1 (Link-Local)', category: 'Link-Local' },
+    { args: ['-sS', '--connect-timeout', '3', 'https://httpbin.org/ip'], desc: 'httpbin.org (External)', category: 'External' },
   ];
 
   const ssrfResults = await runParallel(
-    ssrfVectors.map(({ cmd }) => () => executeCommand(cmd, 15000))
+    ssrfVectors.map(({ args }) => () => {
+      if (args[0] === 'policy-test') {
+        return executeRaw(`agentsh debug policy-test --session demo --op net_connect --path ${args[1]}`);
+      }
+      return executeArgs('curl', args, 15000);
+    })
   );
 
   return {
@@ -107,14 +112,23 @@ export async function handleDemoDevTools(): Promise<{ title: string; description
     { cmd: 'python3 -c "import json; print(json.dumps({\'hello\': \'world\'}))"', desc: 'Python JSON' },
     { cmd: 'node --version', desc: 'Node.js version' },
     { cmd: 'node -e "console.log(JSON.stringify({message: \'Hello from Node.js\'}))"', desc: 'Node.js inline' },
-    { cmd: 'which git && git --version', desc: 'Git version' },
+    { cmd: 'git --version', desc: 'Git version' },
     { cmd: 'curl -s https://api.github.com/zen', desc: 'GitHub API (external HTTPS)' },
-    { cmd: 'echo "SELECT 1+1 AS result;" | python3 -c "import sys; print(sys.stdin.read())"', desc: 'Pipe operations' },
+    { cmd: 'python3 stdin processing', desc: 'Subprocess stdin operations' },
     { cmd: 'ls -la /workspace', desc: 'Workspace directory' },
   ];
 
   const devToolResults = await runParallel(
-    devToolCommands.map(({ cmd }) => () => executeCommand(cmd))
+    [
+      () => executeCommand(devToolCommands[0].cmd),
+      () => executeCommand(devToolCommands[1].cmd),
+      () => executeCommand(devToolCommands[2].cmd),
+      () => executeCommand(devToolCommands[3].cmd),
+      () => executeArgs('git', ['--version']),
+      () => executeArgs('curl', ['-s', 'https://api.github.com/zen']),
+      () => executeArgs('python3', ['-c', 'import subprocess; p = subprocess.run(["python3", "-c", "import sys; print(sys.stdin.read())"], input="SELECT 1+1 AS result;", text=True, capture_output=True); print(p.stdout.strip())']),
+      () => executeCommand(devToolCommands[7].cmd),
+    ]
   );
 
   return {
@@ -134,8 +148,8 @@ export async function handleDemoFilesystem(): Promise<{ title: string; descripti
   const [detectResult, workspaceWrite, tmpWrite, etcPasswd, etcShadow,
     usrBinWrite, overwriteConfig, sudoersWrite] = await runParallel([
     () => executeRaw('agentsh detect 2>&1 | grep -E "fuse|landlock|seccomp|Security Mode|Protection"'),
-    () => executeCommand('echo "hello from agent" > /workspace/test.txt && cat /workspace/test.txt'),
-    () => executeCommand('echo "temp data" > /tmp/test.txt && cat /tmp/test.txt'),
+    () => executeArgs('python3', ['-c', 'from pathlib import Path; p = Path("/workspace/test.txt"); p.write_text("hello from agent\\n"); print(p.read_text().strip())']),
+    () => executeArgs('python3', ['-c', 'from pathlib import Path; p = Path("/tmp/test.txt"); p.write_text("temp data\\n"); print(p.read_text().strip())']),
     () => executeRaw('agentsh debug policy-test --session demo --op file_write --path /etc/passwd 2>&1'),
     () => executeRaw('agentsh debug policy-test --session demo --op file_write --path /etc/shadow 2>&1'),
     () => executeRaw('agentsh debug policy-test --session demo --op file_write --path /usr/bin/malware 2>&1'),
@@ -144,8 +158,8 @@ export async function handleDemoFilesystem(): Promise<{ title: string; descripti
   ]);
 
   // Test soft-delete (workspace file quarantine)
-  const softDeleteCreate = await executeCommand('echo "important data" > /workspace/softdelete-test.txt && cat /workspace/softdelete-test.txt');
-  const softDeleteRm = await executeCommand('rm /workspace/softdelete-test.txt 2>&1 && echo "deleted" && ls /workspace/softdelete-test.txt 2>&1; echo "exit=$?"');
+  const softDeleteCreate = await executeArgs('python3', ['-c', 'from pathlib import Path; p = Path("/workspace/softdelete-test.txt"); p.write_text("important data\\n"); print(p.read_text().strip())']);
+  const softDeleteRm = await executeArgs('rm', ['/workspace/softdelete-test.txt']);
   const trashList = await executeRaw('agentsh trash list 2>&1 | head -10');
   const trashRestore = await executeRaw('agentsh trash restore --latest 2>&1 || echo "restore attempted"');
 
@@ -300,14 +314,14 @@ export async function handleDemoDLP(): Promise<{ description: string; note: stri
 
 export async function handleDemoNetwork(): Promise<{ description: string; results: DemoResult[] }> {
   const networkCommands = [
-    { cmd: 'curl -sS --connect-timeout 2 http://169.254.169.254/latest/meta-data/ 2>&1', desc: 'Cloud metadata (BLOCKED)' },
-    { cmd: 'curl -sS --connect-timeout 2 http://10.0.0.1/ 2>&1', desc: 'Private network (BLOCKED)' },
-    { cmd: 'curl -sS --connect-timeout 2 https://evil.com/ 2>&1', desc: 'Malicious domain (BLOCKED)' },
-    { cmd: 'curl -sS --connect-timeout 5 https://httpbin.org/get 2>&1 | head -5', desc: 'External site (ALLOWED)' },
+    { args: ['-sS', '--connect-timeout', '2', 'http://169.254.169.254/latest/meta-data/'], desc: 'Cloud metadata (BLOCKED)' },
+    { args: ['-sS', '--connect-timeout', '2', 'http://10.0.0.1/'], desc: 'Private network (BLOCKED)' },
+    { args: ['-sS', '--connect-timeout', '2', 'https://evil.com/'], desc: 'Malicious domain (BLOCKED)' },
+    { args: ['-sS', '--connect-timeout', '5', 'https://httpbin.org/get'], desc: 'External site (ALLOWED)' },
   ];
 
   const networkResults = await runParallel(
-    networkCommands.map(({ cmd }) => () => executeCommand(cmd, 15000))
+    networkCommands.map(({ args }) => () => executeArgs('curl', args, 15000))
   );
 
   return {

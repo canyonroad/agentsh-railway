@@ -19,7 +19,7 @@ RUN npm run build
 FROM ubuntu:22.04
 
 ARG AGENTSH_REPO=canyonroad/agentsh
-ARG AGENTSH_TAG=v0.17.0
+ARG AGENTSH_TAG=v0.18.3
 ARG DEB_ARCH=amd64
 
 # Prevent interactive prompts during install

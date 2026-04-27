@@ -1,6 +1,6 @@
 # agentsh + Railway
 
-Runtime security governance for AI agents using [agentsh](https://github.com/canyonroad/agentsh) v0.17.0 with [Railway](https://railway.com).
+Runtime security governance for AI agents using [agentsh](https://github.com/canyonroad/agentsh) v0.18.3 with [Railway](https://railway.com).
 
 ## Why agentsh + Railway?
 
@@ -120,7 +120,7 @@ See the [agentsh documentation](https://www.agentsh.org/docs/) for the full poli
 
 ```
 agentsh-railway/
-├── Dockerfile               # Multi-stage build: Node.js + Ubuntu + agentsh v0.17.0
+├── Dockerfile               # Multi-stage build: Node.js + Ubuntu + agentsh v0.18.3
 ├── config/
 │   └── agentsh.yaml         # Server config (Landlock, seccomp, DLP, network)
 ├── policies/
